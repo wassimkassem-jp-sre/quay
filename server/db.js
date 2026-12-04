@@ -390,7 +390,7 @@ export function describeLink(url) {
 	const path = decodeURIComponent(u.pathname);
 	const titleCase = (slug) => { const t = slug.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
 	let m;
-	if (host.endsWith("notion.so") || host.endsWith("notion.site")) {
+	if (/(^|\.)notion\.(so|site|com)$/.test(host)) {
 		// /workspace/Page-Title-<32 hex> or /Page-Title-<32 hex>
 		const last = path.split("/").filter(Boolean).pop() ?? "";
 		const slug = last.replace(/-?[0-9a-f]{32}$/i, "");

@@ -66,3 +66,8 @@ test("describeLink derives labels from URLs", async () => {
 	assert.equal(describeLink("https://grafana.wayve.ai/d/abc/fleet-health?x=1").label, "Fleet health");
 	assert.deepEqual(describeLink("https://example.com/x"), { kind: "other", label: "" });
 });
+
+test("describeLink handles app.notion.com", async () => {
+	const { describeLink } = await import("../server/db.js");
+	assert.deepEqual(describeLink("https://app.notion.com/p/wayve/SRE-On-Call-Handbook-2b003da5d69a80fcb35df28f6a031dc5?source=copy_link#39603da5"), { kind: "notion", label: "SRE On Call Handbook" });
+});
