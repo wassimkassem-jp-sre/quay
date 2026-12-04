@@ -13,6 +13,54 @@ const state = {
 	filters: { project: "", tag: "", q: "", done: false },
 };
 
+
+// ---- icons (lucide-style, inline) ---------------------------------------------
+const ICONS = {
+	anchor: '<circle cx="12" cy="5" r="3"/><path d="M12 22V8M5 12H2a10 10 0 0 0 20 0h-3"/>',
+	kanban: '<path d="M6 5v11M12 5v6M18 5v14"/>',
+	siren: '<path d="M7 18v-6a5 5 0 1 1 10 0v6"/><path d="M5 21a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v1H5zM21 12h1M2 12h1M12 2v1M4.9 4.9l.7.7M19.1 4.9l-.7.7"/>',
+	plus: '<path d="M5 12h14M12 5v14"/>',
+	folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+	trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+	x: '<path d="M18 6 6 18M6 6l12 12"/>',
+	columns: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M15 3v18"/>',
+	flag: '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.3 2 1.5 0 2.5-.3 3.7-1v10.3c-1.2.7-2.2 1-3.7 1C13 14.3 11 12.3 8 12.3a6 6 0 0 0-4 1.2"/>',
+	tag: '<path d="M12.6 2.6a2 2 0 0 0-1.4-.6H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l9 9a2 2 0 0 0 2.8 0l7.2-7.2a2 2 0 0 0 0-2.8z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+	calendar: '<path d="M8 2v4M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+	user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+	text: '<path d="M17 6.1H3M21 12.1H3M15.1 18H3"/>',
+	bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>',
+	list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+	link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.5-1.5"/>',
+	activity: '<path d="M22 12h-2.5a1 1 0 0 0-.9.6l-3.1 7.4a.6.6 0 0 1-1.1 0L9.6 4a.6.6 0 0 0-1.1 0L5.4 11.4a1 1 0 0 1-.9.6H2"/>',
+	clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+	inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.8 1.1z"/>',
+	circle: '<circle cx="12" cy="12" r="9"/>',
+	play: '<circle cx="12" cy="12" r="9"/><path d="m10 8 5 4-5 4z" fill="currentColor" stroke="none"/>',
+	ban: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
+	check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+	bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+	search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+	hourglass: '<path d="M5 22h14M5 2h14M17 22v-4.2a2 2 0 0 0-.6-1.4L12 12l-4.4 4.4a2 2 0 0 0-.6 1.4V22M7 2v4.2a2 2 0 0 0 .6 1.4L12 12l4.4-4.4a2 2 0 0 0 .6-1.4V2"/>',
+	copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+	git: '<circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9M12 12v3"/>',
+	terminal: '<path d="m4 17 6-6-6-6M12 19h8"/>',
+};
+const icon = (name, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24">${ICONS[name] ?? ""}</svg>`;
+const COLS = {
+	backlog: { icon: "inbox", color: "#8b93a7" },
+	todo: { icon: "circle", color: "#a78bfa" },
+	doing: { icon: "play", color: "#6c9cff" },
+	blocked: { icon: "ban", color: "#f87171" },
+	done: { icon: "check", color: "#34d399" },
+	new: { icon: "bell", color: "#c084fc" },
+	triaged: { icon: "search", color: "#22d3ee" },
+	in_progress: { icon: "play", color: "#6c9cff" },
+	waiting: { icon: "hourglass", color: "#fbbf24" },
+};
+const hue = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const avatar = (name) => `<span class="av" style="--h:${hue(name)}">${esc(name.trim()[0]?.toUpperCase() ?? "?")}</span>`;
+
 // ---- api -------------------------------------------------------------------
 async function api(method, path, body) {
 	const res = await fetch(path, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -43,7 +91,7 @@ function ago(iso) {
 function ageClass(task) {
 	if (task.board !== "oncall" || !["new", "triaged"].includes(task.status)) return "";
 	const h = (Date.now() - new Date(task.updated_at).getTime()) / 36e5;
-	return h > 24 ? "age-err" : h > 4 ? "age-warn" : "";
+	return h > 24 ? "err" : h > 4 ? "warn" : "";
 }
 function md(src) {
 	let s = esc(src);
@@ -75,6 +123,9 @@ async function loadTasks() {
 	if (f.done) qs.set("include_done", "1");
 	state.tasks = await api("GET", `/api/tasks?${qs}`);
 	renderBoard();
+	const other = state.board === "projects" ? "oncall" : "projects";
+	$(`#n-${state.board}`).textContent = state.tasks.filter((t) => t.status !== "done").length;
+	api("GET", `/api/tasks?board=${other}&parent=none`).then((list) => ($(`#n-${other}`).textContent = list.length));
 }
 
 function renderFilters() {
@@ -89,21 +140,24 @@ function renderFilters() {
 	dp.innerHTML = `<option value="">no project</option>${state.projects.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}`;
 	$("#quick-input").placeholder =
 		state.board === "oncall"
-			? "quick add request…  title ^requester #tag !high https://slack.com/archives/…   (n)"
-			: "quick add…  title #tag @project !high   (n)";
+			? "add request…  title ^requester #tag !high https://slack.com/archives/…    n"
+			: "add task…  title #tag @project !high    n";
 }
 
 function cardHtml(t) {
-	const tags = t.tags.map((x) => `<span class="tag">#${esc(x)}</span>`).join("");
-	const pri = t.priority !== "medium" ? `<span class="pill pri-${t.priority}">${t.priority}</span>` : "";
-	const proj = t.project_name ? `<span><span class="swatch" style="background:${esc(t.project_color)}"></span> ${esc(t.project_name)}</span>` : "";
-	const sub = t.subtask_count ? `<span>☰ ${t.subtask_done}/${t.subtask_count}</span>` : "";
-	const stream = t.stream_name ? `<span class="stream-dot stream-${esc(t.stream_state || "stopped")}" title="stream ${esc(t.stream_name)}: ${esc(t.stream_state || "stopped")}">${esc(t.stream_name)}</span>` : "";
-	const req = t.requester ? `<span>^${esc(t.requester)}</span>` : "";
-	const due = t.due ? `<span class="${new Date(t.due) < new Date() && t.status !== "done" ? "age-err" : ""}">due ${esc(t.due)}</span>` : "";
-	return `<div class="card ${t.status === "done" ? "done" : ""}" draggable="true" data-id="${t.id}" style="border-left-color:${esc(t.project_color || "var(--border)")}">
-		<div class="t">${esc(t.title)}</div>
-		<div class="meta">${pri}${proj}${req}${tags}${sub}${stream}${due}<span class="spacer"></span><span class="${ageClass(t)}">${ago(t.updated_at)}</span></div>
+	const tags = t.tags.map((x) => `<span class="tag" style="--h:${hue(x)}">#${esc(x)}</span>`).join("");
+	const pri = t.priority !== "medium" ? `<span class="pri ${t.priority}" title="${t.priority}">${icon("flag", "sm")}${t.priority}</span>` : "";
+	const proj = t.project_name ? `<span class="proj">${esc(t.project_name)}</span>` : "";
+	const sub = t.subtask_count ? `<span class="sub ${t.subtask_done === t.subtask_count ? "all" : ""}">${icon("list", "sm")}${t.subtask_done}/${t.subtask_count}</span>` : "";
+	const stream = t.stream_name ? `<span class="stream ${esc(t.stream_state || "stopped")}" title="stream ${esc(t.stream_name)}: ${esc(t.stream_state || "stopped")}"><span class="dot"></span>${esc(t.stream_name)}</span>` : "";
+	const req = t.requester ? `<span class="who" style="--h:${hue(t.requester)}">${avatar(t.requester)}${esc(t.requester)}</span>` : "";
+	const late = t.due && new Date(t.due) < new Date() && t.status !== "done";
+	const due = t.due ? `<span class="due ${late ? "late" : ""}">${icon("calendar", "sm")}${esc(t.due.slice(5))}</span>` : "";
+	const ac = ageClass(t);
+	const progress = t.subtask_count ? `<div class="progress"><i style="width:${Math.round((100 * t.subtask_done) / t.subtask_count)}%"></i></div>` : "";
+	return `<div class="card pri-${t.priority} ${t.status === "done" ? "done" : ""}" draggable="true" data-id="${t.id}" style="--pc:${esc(t.project_color || "")}">
+		<div class="top"><div class="t">${esc(t.title)}</div><span class="id">#${t.id}</span></div>
+		<div class="meta">${pri}${proj}${req}${tags}${sub}${stream}${due}<span class="age ${ac}" title="last activity">${icon("clock", "sm")}${ago(t.updated_at)}</span></div>${progress}
 	</div>`;
 }
 
@@ -112,9 +166,10 @@ function renderBoard() {
 	$("#board").innerHTML = cols
 		.map((s) => {
 			const items = state.tasks.filter((t) => t.status === s);
-			return `<div class="col" data-status="${s}">
-				<div class="col-head"><span>${s.replace("_", " ")}</span><span>${items.length}</span></div>
-				<div class="col-body">${items.map(cardHtml).join("") || `<div class="empty">—</div>`}</div>
+			const c = COLS[s] ?? { icon: "circle", color: "#8b93a7" };
+			return `<div class="col" data-status="${s}" style="--c:${c.color}">
+				<div class="col-head"><span class="ic">${icon(c.icon)}</span><span>${s.replace("_", " ")}</span><span class="n">${items.length}</span></div>
+				<div class="col-body">${items.map(cardHtml).join("") || `<div class="empty">${icon(c.icon)}<span>drop here</span></div>`}</div>
 			</div>`;
 		})
 		.join("");
@@ -149,6 +204,7 @@ let current = null;
 async function openTask(id) {
 	current = await api("GET", `/api/tasks/${id}`);
 	state.open = id;
+	if (location.hash !== `#task-${id}`) history.replaceState(null, "", `#task-${id}`);
 	const t = current;
 	const d = $("#drawer");
 	d.classList.remove("hidden");
@@ -178,28 +234,31 @@ async function openTask(id) {
 		const sid = sessionId(t.session_file);
 		$("#d-stream").innerHTML = `
 			<div class="stream-box">
-				<span class="stream-dot stream-${esc(t.stream_state || "stopped")}">${esc(t.stream_name || "")} · ${esc(t.stream_state || "stopped")}</span><br/>
-				${t.worktree ? `cd ${esc(t.worktree)}${t.branch ? `  <span class="dim"># ${esc(t.branch)}</span>` : ""}<br/>` : ""}
-				${sid ? `<button class="small copy" data-copy="pi --resume ${esc(sid)}">copy</button>pi --resume ${esc(sid)}` : ""}
+				<span class="stream ${esc(t.stream_state || "stopped")}"><span class="dot"></span>${esc(t.stream_name || "")} · ${esc(t.stream_state || "stopped")}</span>
+				${t.worktree ? `<div class="cmd">${icon("git", "sm")}<code>${esc(t.worktree)}</code>${t.branch ? `<span class="dim">${esc(t.branch)}</span>` : ""}</div>` : ""}
+				${sid ? `<div class="cmd">${icon("terminal", "sm")}<code>pi --resume ${esc(sid)}</code><button class="small" data-copy="pi --resume ${esc(sid)}">${icon("copy", "sm")}copy</button></div>` : ""}
 			</div>`;
 	}
 
+	$("#d-sub-count").textContent = t.subtasks.length ? `${t.subtasks.filter((x) => x.status === "done").length}/${t.subtasks.length}` : "";
 	$("#d-subtasks").innerHTML =
 		t.subtasks
 			.map(
 				(s) => `<li class="${s.status === "done" ? "done" : ""}"><input type="checkbox" data-sub="${s.id}" ${s.status === "done" ? "checked" : ""}/>
-				<a href="#" data-open="${s.id}" class="t">${esc(s.title)}</a><span class="dim small">${s.status}</span>${s.stream_name ? `<span class="stream-dot stream-${esc(s.stream_state || "stopped")} small">${esc(s.stream_name)}</span>` : ""}</li>`,
+				<a href="#" data-open="${s.id}" class="t">${esc(s.title)}</a><span class="dim small" style="color:${COLS[s.status]?.color}">${icon(COLS[s.status]?.icon ?? "circle", "sm")} ${s.status.replace("_", " ")}</span>${s.stream_name ? `<span class="stream ${esc(s.stream_state || "stopped")}"><span class="dot"></span>${esc(s.stream_name)}</span>` : ""}</li>`,
 			)
 			.join("") || `<li class="dim small">none</li>`;
 	$("#d-links").innerHTML =
-		t.links.map((l) => `<li><span class="tag">${esc(l.kind)}</span><a href="${esc(l.url)}" target="_blank">${esc(l.label || l.url)}</a><span class="x" data-dellink="${l.id}">✕</span></li>`).join("") ||
+		t.links.map((l) => `<li>${icon("link", "sm")}<span class="tag" style="--h:${hue(l.kind)}">${esc(l.kind)}</span><a href="${esc(l.url)}" target="_blank">${esc(l.label || l.url)}</a><span class="x" data-dellink="${l.id}">✕</span></li>`).join("") ||
 		`<li class="dim small">none</li>`;
 	$("#d-comments").innerHTML =
 		t.comments
 			.map((c) => {
 				const sys = c.author.startsWith("system:");
 				const who = c.author.replace(/^system:/, "");
-				return `<li class="${sys ? "sys" : ""}"><span class="who ${who.startsWith("stream:") || who === "hub" ? "stream" : ""}">${esc(who)} · ${ago(c.created_at)}</span>${sys ? `<span>${esc(c.body)}</span>` : `<div class="md">${md(c.body)}</div>`}</li>`;
+				const agent = who.startsWith("stream:") || who === "hub";
+				if (sys) return `<li class="sys">${icon("activity", "sm")}<span>${esc(who)} ${esc(c.body)}</span><span class="spacer"></span><span>${ago(c.created_at)}</span></li>`;
+				return `<li><span class="whoami ${agent ? "agent" : ""}">${agent ? icon("bot", "sm") : avatar(who)}${esc(who)} · ${ago(c.created_at)}</span><div class="md">${md(c.body)}</div></li>`;
 			})
 			.join("") || `<li class="dim small">no activity</li>`;
 	$("#d-times").textContent = `created ${new Date(t.created_at).toLocaleString()} · updated ${ago(t.updated_at)} ago${t.done_at ? ` · done ${new Date(t.done_at).toLocaleString()}` : ""}`;
@@ -209,6 +268,7 @@ function closeDrawer() {
 	$("#drawer").classList.add("hidden");
 	state.open = null;
 	current = null;
+	if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 }
 
 async function patchCurrent(patch) {
@@ -399,5 +459,13 @@ function wire() {
 	}, 10_000);
 }
 
+$$("[data-icon]").forEach((el) => (el.innerHTML = icon(el.dataset.icon)));
 wire();
-loadAll().catch((e) => toast(e.message, true));
+const boardParam = new URLSearchParams(location.search).get("board");
+if (boardParam && ["projects", "oncall"].includes(boardParam)) state.board = boardParam;
+loadAll()
+	.then(() => {
+		const m = location.hash.match(/^#task-(\d+)$/);
+		if (m) openTask(Number(m[1]));
+	})
+	.catch((e) => toast(e.message, true));

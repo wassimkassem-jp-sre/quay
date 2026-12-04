@@ -9,20 +9,21 @@
 </head>
 <body>
 <header>
-	<div class="brand">⚓ quay</div>
+	<div class="brand"><span class="logo" data-icon="anchor"></span><span class="word">quay</span></div>
 	<nav class="tabs">
-		<button data-board="projects" class="tab">Projects</button>
-		<button data-board="oncall" class="tab">Oncall</button>
+		<button data-board="projects" class="tab"><span data-icon="kanban"></span>Projects <span class="n" id="n-projects"></span></button>
+		<button data-board="oncall" class="tab"><span data-icon="siren"></span>Oncall <span class="n" id="n-oncall"></span></button>
 	</nav>
 	<form id="quick" autocomplete="off">
-		<input id="quick-input" placeholder="quick add…  title #tag @project !high ^requester https://slack.com/archives/…   (n)" />
+		<span data-icon="plus"></span>
+		<input id="quick-input" placeholder="quick add…" />
 	</form>
 	<div class="filters">
 		<select id="f-project" title="project"><option value="">all projects</option></select>
 		<select id="f-tag" title="tag"><option value="">all tags</option></select>
-		<input id="f-search" placeholder="search (/)" />
+		<input id="f-search" placeholder="search  /" />
 		<label class="chk"><input type="checkbox" id="f-done" /> done</label>
-		<button id="btn-projects" class="ghost" title="manage projects">projects</button>
+		<button id="btn-projects" class="ghost" title="manage projects"><span data-icon="folder"></span>projects</button>
 	</div>
 </header>
 
@@ -32,43 +33,43 @@
 	<div class="drawer-head">
 		<span id="d-id" class="mono dim"></span>
 		<span class="spacer"></span>
-		<button id="d-delete" class="ghost danger" title="delete task">delete</button>
-		<button id="d-close" class="ghost" title="close (esc)">✕</button>
+		<button id="d-delete" class="ghost danger small" title="delete task"><span data-icon="trash"></span>delete</button>
+		<button id="d-close" class="ghost small" title="close (esc)"><span data-icon="x"></span></button>
 	</div>
 	<input id="d-title" class="title-input" />
 	<div class="row">
-		<select id="d-status"></select>
-		<select id="d-priority"></select>
-		<select id="d-board"><option value="projects">projects</option><option value="oncall">oncall</option></select>
-		<select id="d-project"><option value="">no project</option></select>
+		<div class="field"><label><span data-icon="columns"></span>status</label><select id="d-status"></select></div>
+		<div class="field"><label><span data-icon="flag"></span>priority</label><select id="d-priority"></select></div>
+		<div class="field"><label><span data-icon="kanban"></span>board</label><select id="d-board"><option value="projects">projects</option><option value="oncall">oncall</option></select></div>
+		<div class="field"><label><span data-icon="folder"></span>project</label><select id="d-project"><option value="">no project</option></select></div>
 	</div>
 	<div class="row">
-		<input id="d-tags" placeholder="tags, comma separated" />
-		<input id="d-due" type="date" title="due" />
-		<input id="d-requester" placeholder="requester" />
+		<div class="field"><label><span data-icon="tag"></span>tags</label><input id="d-tags" placeholder="comma separated" /></div>
+		<div class="field"><label><span data-icon="calendar"></span>due</label><input id="d-due" type="date" /></div>
+		<div class="field"><label><span data-icon="user"></span>requester</label><input id="d-requester" placeholder="who asked" /></div>
 	</div>
 	<div id="d-parent" class="dim small hidden"></div>
 	<section>
-		<div class="sec-head"><span>description</span><button id="d-body-edit" class="ghost small">edit</button></div>
+		<div class="sec-head"><span><span data-icon="text"></span>description</span><button id="d-body-edit" class="ghost small">edit</button></div>
 		<div id="d-body-view" class="md"></div>
 		<textarea id="d-body" class="hidden" rows="8" placeholder="markdown…"></textarea>
 	</section>
 	<section id="d-stream-sec" class="hidden">
-		<div class="sec-head"><span>stream</span></div>
+		<div class="sec-head"><span><span data-icon="bot"></span>stream</span></div>
 		<div id="d-stream" class="small"></div>
 	</section>
 	<section>
-		<div class="sec-head"><span>subtasks</span></div>
+		<div class="sec-head"><span><span data-icon="list"></span>subtasks</span><span id="d-sub-count" class="dim"></span></div>
 		<ul id="d-subtasks" class="list"></ul>
 		<form id="d-subtask-form"><input placeholder="add subtask… (enter)" /></form>
 	</section>
 	<section>
-		<div class="sec-head"><span>links</span></div>
+		<div class="sec-head"><span><span data-icon="link"></span>links</span></div>
 		<ul id="d-links" class="list"></ul>
-		<form id="d-link-form"><input placeholder="add link url… (enter)" /></form>
+		<form id="d-link-form"><input placeholder="paste url… (enter)" /></form>
 	</section>
 	<section>
-		<div class="sec-head"><span>activity</span></div>
+		<div class="sec-head"><span><span data-icon="activity"></span>activity</span></div>
 		<ul id="d-comments" class="list comments"></ul>
 		<form id="d-comment-form"><textarea rows="2" placeholder="comment… (⌘/ctrl+enter)"></textarea></form>
 	</section>
@@ -76,12 +77,12 @@
 </aside>
 
 <dialog id="projects-dlg">
-	<h3>projects</h3>
+	<h3><span data-icon="folder"></span>projects</h3>
 	<ul id="p-list" class="list"></ul>
 	<form id="p-form" class="row">
 		<input name="name" placeholder="new project name" required />
-		<input name="color" type="color" value="#5b8def" />
-		<button>add</button>
+		<input name="color" type="color" value="#6c9cff" style="flex:0 0 44px; padding:2px" />
+		<button class="primary">add</button>
 	</form>
 	<button id="p-close" class="ghost">close</button>
 </dialog>
