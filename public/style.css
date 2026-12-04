@@ -47,7 +47,15 @@ header { display: flex; gap: 14px; align-items: center; padding: 10px 16px; bord
 .chk input { margin: 0; accent-color: var(--accent); }
 
 /* ---- board ---- */
-.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: 12px; padding: 14px 16px; height: calc(100vh - 58px); overflow-x: auto; }
+.board { display: flex; gap: 12px; padding: 14px 16px; height: calc(100vh - 58px); overflow-x: auto; }
+.col { flex: 1 1 0; min-width: 240px; }
+.col.collapsed { flex: 0 0 46px; min-width: 46px; cursor: pointer; opacity: .75; }
+.col.collapsed:hover { opacity: 1; border-color: var(--c); }
+.col.collapsed .col-head { flex-direction: column; align-items: center; gap: 10px; padding: 12px 0; }
+.col.collapsed .col-head .n { margin: 0; }
+.col.collapsed .vlabel { writing-mode: vertical-rl; transform: rotate(180deg); color: var(--dim); font-weight: 600; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
+.col.collapsed .col-body { display: none; }
+.col-head button { margin-left: 4px; padding: 0 4px; color: var(--faint); }
 .col { --c: var(--dim); background: linear-gradient(180deg, #171b26 0%, #13161f 100%); border: 1px solid var(--border); border-radius: var(--r); display: flex; flex-direction: column; min-height: 0; position: relative; transition: border-color .15s, box-shadow .15s; }
 .col::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--c); border-radius: var(--r) var(--r) 0 0; opacity: .9; }
 .col-head { padding: 12px 12px 8px; font-weight: 600; font-size: 12.5px; letter-spacing: .3px; display: flex; align-items: center; gap: 8px; }

@@ -43,6 +43,8 @@ fix flaky lint in //foo #ci #bazel @wayve !high ^bob https://wayve.slack.com/arc
 
 Slack flow without an app: in Slack, `⋯ → Copy link` on the message, then paste it (plus a few words) into quick add.
 
+The `done` column is collapsed to a strip (still a drop target, shows the count); click it to expand, `✕` in its header to collapse.
+
 Keys: `n` quick add · `/` search · `1`/`2` switch board · `esc` close · `⌘/ctrl+enter` post comment · drag cards between columns.
 
 ## CLI

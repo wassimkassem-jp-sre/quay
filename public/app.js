@@ -10,7 +10,8 @@ const state = {
 	tags: [],
 	tasks: [],
 	open: null, // task id in drawer
-	filters: { project: "", tag: "", q: "", done: false },
+	filters: { project: "", tag: "", q: "", done: localStorage.getItem("quay.done") === "1" },
+	doneCount: 0,
 };
 
 
@@ -131,8 +132,12 @@ async function loadTasks() {
 	if (f.tag) qs.set("tag", f.tag);
 	if (f.q) qs.set("q", f.q);
 	if (f.done) qs.set("include_done", "1");
-	const tasks = await api("GET", `/api/tasks?${qs}`);
-	const fingerprint = JSON.stringify(tasks.map((t) => [t.id, t.status, t.updated_at, t.subtask_done, t.stream_state]));
+	const [tasks, doneList] = await Promise.all([
+		api("GET", `/api/tasks?${qs}`),
+		f.done ? [] : api("GET", `/api/tasks?board=${state.board}&status=done&parent=none`),
+	]);
+	state.doneCount = f.done ? tasks.filter((t) => t.status === "done").length : doneList.length;
+	const fingerprint = JSON.stringify([state.doneCount, f.done, tasks.map((t) => [t.id, t.status, t.updated_at, t.subtask_done, t.stream_state])]);
 	const changed = fingerprint !== loadTasks.last || state.board !== loadTasks.lastBoard;
 	loadTasks.last = fingerprint;
 	loadTasks.lastBoard = state.board;
@@ -186,12 +191,27 @@ function renderBoard() {
 		.map((s) => {
 			const items = state.tasks.filter((t) => t.status === s);
 			const c = COLS[s] ?? { icon: "circle", color: "#8b93a7" };
+			if (s === "done" && !state.filters.done) {
+				return `<div class="col collapsed" data-status="done" data-toggle-done style="--c:${c.color}" title="show done tasks">
+					<div class="col-head"><span class="ic">${icon(c.icon)}</span><span class="n">${state.doneCount}</span><span class="vlabel">done</span></div>
+					<div class="col-body"></div>
+				</div>`;
+			}
+			const collapse = s === "done" ? `<button class="ghost small" data-toggle-done title="hide done tasks">${icon("x", "sm")}</button>` : "";
 			return `<div class="col" data-status="${s}" style="--c:${c.color}">
-				<div class="col-head"><span class="ic">${icon(c.icon)}</span><span>${s.replace("_", " ")}</span><span class="n">${items.length}</span></div>
+				<div class="col-head"><span class="ic">${icon(c.icon)}</span><span>${s.replace("_", " ")}</span><span class="n">${items.length}</span>${collapse}</div>
 				<div class="col-body">${items.map(cardHtml).join("") || `<div class="empty">${icon(c.icon)}<span>drop here</span></div>`}</div>
 			</div>`;
 		})
 		.join("");
+	$$("[data-toggle-done]").forEach((el) =>
+		el.addEventListener("click", (e) => {
+			e.stopPropagation();
+			state.filters.done = !state.filters.done;
+			localStorage.setItem("quay.done", state.filters.done ? "1" : "0");
+			loadTasks();
+		}),
+	);
 	// drag & drop
 	$$(".card").forEach((c) => {
 		c.addEventListener("dragstart", (e) => {
@@ -337,7 +357,6 @@ function wire() {
 	});
 	$("#f-project").addEventListener("change", (e) => ((state.filters.project = e.target.value), loadTasks()));
 	$("#f-tag").addEventListener("change", (e) => ((state.filters.tag = e.target.value), loadTasks()));
-	$("#f-done").addEventListener("change", (e) => ((state.filters.done = e.target.checked), loadTasks()));
 	let searchTimer;
 	$("#f-search").addEventListener("input", (e) => {
 		clearTimeout(searchTimer);
