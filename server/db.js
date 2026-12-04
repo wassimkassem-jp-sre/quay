@@ -88,7 +88,9 @@ function normTags(tags) {
 
 function rowToTask(row) {
 	if (!row) return undefined;
-	return { ...row, tags: JSON.parse(row.tags || "[]") };
+	const t = { ...row, tags: JSON.parse(row.tags || "[]") };
+	if (typeof t.links === "string") t.links = JSON.parse(t.links);
+	return t;
 }
 
 export function makeStore(db) {
@@ -185,7 +187,8 @@ export function makeStore(db) {
 			}
 			const sql = `SELECT t.*, p.name AS project_name, p.color AS project_color,
 				(SELECT COUNT(*) FROM tasks c WHERE c.parent_id = t.id) AS subtask_count,
-				(SELECT COUNT(*) FROM tasks c WHERE c.parent_id = t.id AND c.status = 'done') AS subtask_done
+				(SELECT COUNT(*) FROM tasks c WHERE c.parent_id = t.id AND c.status = 'done') AS subtask_done,
+				(SELECT json_group_array(json_object('kind', l.kind, 'url', l.url, 'label', l.label)) FROM links l WHERE l.task_id = t.id) AS links
 				FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
 				${where.length ? `WHERE ${where.join(" AND ")}` : ""}
 				ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, t.updated_at DESC`;
@@ -334,7 +337,9 @@ export function makeStore(db) {
 		add(taskId, { url, kind, label = "" }) {
 			if (!url?.trim()) throw new HttpError(400, "url required");
 			if (!q("SELECT 1 FROM tasks WHERE id = ?").get(taskId)) throw new HttpError(404, "task not found");
-			kind ??= guessKind(url);
+			const described = describeLink(url);
+			kind ??= described.kind;
+			if (!label) label = described.label;
 			const r = q("INSERT INTO links (task_id, kind, url, label, created_at) VALUES (?, ?, ?, ?, ?)").run(
 				taskId,
 				kind,
@@ -349,15 +354,88 @@ export function makeStore(db) {
 		},
 	};
 
-	return { projects, tasks, comments, links, db };
+	/** Fill in labels for links we could not derive from the URL (public pages only). */
+	async function enrichLinks(taskId) {
+		const pending = q("SELECT * FROM links WHERE task_id = ? AND label = ''").all(taskId);
+		for (const l of pending) {
+			const title = await fetchTitle(l.url);
+			if (title) q("UPDATE links SET label = ? WHERE id = ?").run(title, l.id);
+		}
+	}
+
+	/** Re-derive kind/label for links stored before URL-based labelling existed. */
+	function relabelLinks() {
+		for (const l of q("SELECT * FROM links WHERE kind = 'other'").all()) {
+			const d = describeLink(l.url);
+			if (d.kind !== "other") q("UPDATE links SET kind = ?, label = ? WHERE id = ?").run(d.kind, d.label, l.id);
+		}
+	}
+
+	return { projects, tasks, comments, links, enrichLinks, relabelLinks, db };
 }
 
 export function guessKind(url) {
-	if (/slack\.com\/archives\//.test(url)) return "slack";
-	if (/github\.com\/.+\/pull\//.test(url)) return "pr";
-	if (/atlassian\.net|jira/.test(url)) return "jira";
-	if (/grafana/.test(url)) return "grafana";
-	return "other";
+	return describeLink(url).kind;
+}
+
+/** Derive a kind and a human label from the URL alone (works for pages behind SSO like Notion). */
+export function describeLink(url) {
+	let u;
+	try {
+		u = new URL(url);
+	} catch {
+		return { kind: "other", label: "" };
+	}
+	const host = u.hostname.replace(/^www\./, "");
+	const path = decodeURIComponent(u.pathname);
+	const titleCase = (slug) => { const t = slug.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+	let m;
+	if (host.endsWith("notion.so") || host.endsWith("notion.site")) {
+		// /workspace/Page-Title-<32 hex> or /Page-Title-<32 hex>
+		const last = path.split("/").filter(Boolean).pop() ?? "";
+		const slug = last.replace(/-?[0-9a-f]{32}$/i, "");
+		return { kind: "notion", label: slug ? titleCase(slug) : "Notion page" };
+	}
+	if (host === "github.com") {
+		if ((m = path.match(/^\/([^/]+)\/([^/]+)\/pull\/(\d+)/))) return { kind: "pr", label: `${m[1]}/${m[2]}#${m[3]}` };
+		if ((m = path.match(/^\/([^/]+)\/([^/]+)\/issues\/(\d+)/))) return { kind: "issue", label: `${m[1]}/${m[2]}#${m[3]}` };
+		if ((m = path.match(/^\/([^/]+)\/([^/]+)\/(?:blob|tree)\/[^/]+\/(.+)/))) return { kind: "github", label: `${m[2]}: ${m[3]}` };
+		if ((m = path.match(/^\/([^/]+)\/([^/]+)/))) return { kind: "github", label: `${m[1]}/${m[2]}` };
+		return { kind: "github", label: "GitHub" };
+	}
+	if (host.includes("slack.com") && /\/archives\//.test(path)) return { kind: "slack", label: "Slack message" };
+	if (host.endsWith("atlassian.net") || host.includes("jira")) {
+		if ((m = path.match(/\/browse\/([A-Z][A-Z0-9]+-\d+)/)) || (m = u.search.match(/selectedIssue=([A-Z][A-Z0-9]+-\d+)/))) return { kind: "jira", label: m[1] };
+		return { kind: "jira", label: "Jira" };
+	}
+	if (host.includes("grafana")) {
+		if ((m = path.match(/\/d\/[^/]+\/([^/?]+)/))) return { kind: "grafana", label: titleCase(m[1]) };
+		if (path.startsWith("/explore")) return { kind: "grafana", label: "Grafana explore" };
+		return { kind: "grafana", label: "Grafana" };
+	}
+	if (host.includes("buildkite.com")) {
+		if ((m = path.match(/^\/([^/]+)\/([^/]+)\/builds\/(\d+)/))) return { kind: "buildkite", label: `${m[2]} #${m[3]}` };
+		return { kind: "buildkite", label: "Buildkite" };
+	}
+	if (host.includes("docs.google.com")) {
+		const kind = path.startsWith("/document") ? "Google Doc" : path.startsWith("/spreadsheets") ? "Google Sheet" : path.startsWith("/presentation") ? "Google Slides" : "Google Drive";
+		return { kind: "gdoc", label: kind };
+	}
+	return { kind: "other", label: "" };
+}
+
+/** Fetch <title> for public pages (3s cap). Returns "" when not available. */
+export async function fetchTitle(url) {
+	try {
+		const res = await fetch(url, { signal: AbortSignal.timeout(3000), redirect: "follow", headers: { accept: "text/html" } });
+		if (!res.ok || !(res.headers.get("content-type") || "").includes("html")) return "";
+		const html = (await res.text()).slice(0, 200_000);
+		const og = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)/i)?.[1];
+		const t = og || html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1] || "";
+		return t.replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim().slice(0, 120);
+	} catch {
+		return "";
+	}
 }
 
 /** Parse a quick-add line: "title text #tag #tag2 @project !high https://slack.com/archives/C.../p..." */

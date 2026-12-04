@@ -56,3 +56,13 @@ test("board change resets invalid status; links guess kind", () => {
 	s.projects.create({ name: "dup" });
 	assert.throws(() => s.projects.create({ name: "DUP" }), /exists/);
 });
+
+test("describeLink derives labels from URLs", async () => {
+	const { describeLink } = await import("../server/db.js");
+	assert.deepEqual(describeLink("https://www.notion.so/wayve/Wayve-Skills-Database-35803da5d69a80889cc1e7559b2652d6?v=1"), { kind: "notion", label: "Wayve Skills Database" });
+	assert.deepEqual(describeLink("https://github.com/wayveai/WayveCode/pull/123"), { kind: "pr", label: "wayveai/WayveCode#123" });
+	assert.deepEqual(describeLink("https://wayve.atlassian.net/browse/FM-12"), { kind: "jira", label: "FM-12" });
+	assert.equal(describeLink("https://wayve.slack.com/archives/C1/p2").kind, "slack");
+	assert.equal(describeLink("https://grafana.wayve.ai/d/abc/fleet-health?x=1").label, "Fleet health");
+	assert.deepEqual(describeLink("https://example.com/x"), { kind: "other", label: "" });
+});

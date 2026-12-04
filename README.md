@@ -21,7 +21,7 @@ npm test
 Oncall cards in `new`/`triaged` turn orange after 4h untouched and red after 24h.
 
 Tasks have: title, markdown body, status, priority (`low|medium|high|urgent`), project, tags, due date, requester,
-links (Slack / PR / Jira / Grafana / other, kind guessed from the URL), subtasks (`parent_id`), comments, and an
+links (labelled from the URL alone — Notion page title from the slug, `owner/repo#123`, Jira key, Grafana dashboard, Slack, Google Docs, Buildkite — else the page `<title>` for public pages), subtasks (`parent_id`), comments, and an
 optional pi stream (`stream_name`, `stream_state`, `session_file`, `worktree`, `branch`). The drawer shows the
 `pi --resume <id>` command for a task's session.
 

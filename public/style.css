@@ -90,6 +90,16 @@ header { display: flex; gap: 14px; align-items: center; padding: 10px 16px; bord
 .stream.error { --sc: var(--err); color: var(--err); }
 .stream.attached { --sc: var(--accent2); color: var(--accent2); }
 .stream.needs-input { --sc: var(--warn); color: var(--warn); }
+.lnk { display: inline-flex; gap: 6px; align-items: center; color: var(--text); }
+.lnk svg, .lchip svg { color: var(--dim); }
+.lnk.notion svg, .lchip.notion svg { color: #fff; }
+.lnk.pr svg, .lnk.issue svg, .lnk.github svg, .lchip.pr svg, .lchip.github svg { color: #c9d1d9; }
+.lnk.slack svg, .lchip.slack svg { color: #e01e5a; }
+.lnk.jira svg, .lchip.jira svg { color: #2684ff; }
+.lnk.grafana svg, .lchip.grafana svg { color: #f46800; }
+.lnk.gdoc svg, .lchip.gdoc svg { color: #4285f4; }
+.lnk.buildkite svg, .lchip.buildkite svg { color: #30f2a2; }
+.lchip { background: var(--panel3); border-radius: 6px; padding: 0 6px; color: var(--dim); max-width: 180px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sub { color: var(--dim); }
 .sub.all { color: var(--ok); }
 .progress { height: 3px; background: var(--border); border-radius: 2px; margin-top: 6px; overflow: hidden; }

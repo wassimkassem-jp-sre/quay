@@ -12,6 +12,7 @@ const HOST = process.env.QUAY_HOST || "127.0.0.1";
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json" };
 
 const store = makeStore(openDb());
+store.relabelLinks();
 
 // ---- tiny router -----------------------------------------------------------
 const routes = [];
@@ -44,10 +45,14 @@ route("GET", "/api/tasks", (ctx) => {
 		includeDone: g("include_done") === "1",
 	});
 });
-route("POST", "/api/tasks", (ctx) => store.tasks.create(ctx.body));
+const withTitles = async (task) => {
+	await store.enrichLinks(task.id);
+	return store.tasks.get(task.id);
+};
+route("POST", "/api/tasks", (ctx) => withTitles(store.tasks.create(ctx.body)));
 route("POST", "/api/quick", (ctx) => {
 	const parsed = parseQuickAdd(String(ctx.body.text ?? ""));
-	return store.tasks.create({ ...parsed, ...ctx.body.defaults, board: ctx.body.board ?? parsed.board ?? "projects" });
+	return withTitles(store.tasks.create({ ...parsed, ...ctx.body.defaults, board: ctx.body.board ?? parsed.board ?? "projects" }));
 });
 route("GET", "/api/tasks/:id", (ctx) => {
 	const t = store.tasks.get(num(ctx.params.id));
@@ -58,7 +63,11 @@ route("PATCH", "/api/tasks/:id", (ctx) => store.tasks.update(num(ctx.params.id),
 route("DELETE", "/api/tasks/:id", (ctx) => (store.tasks.remove(num(ctx.params.id)), { ok: true }));
 route("POST", "/api/tasks/:id/comments", (ctx) => store.comments.add(num(ctx.params.id), ctx.body));
 route("DELETE", "/api/comments/:id", (ctx) => (store.comments.remove(num(ctx.params.id)), { ok: true }));
-route("POST", "/api/tasks/:id/links", (ctx) => store.links.add(num(ctx.params.id), ctx.body));
+route("POST", "/api/tasks/:id/links", async (ctx) => {
+	const link = store.links.add(num(ctx.params.id), ctx.body);
+	if (!link.label) await store.enrichLinks(link.task_id);
+	return store.db.prepare("SELECT * FROM links WHERE id = ?").get(link.id);
+});
 route("DELETE", "/api/links/:id", (ctx) => (store.links.remove(num(ctx.params.id)), { ok: true }));
 
 // ---- server ----------------------------------------------------------------

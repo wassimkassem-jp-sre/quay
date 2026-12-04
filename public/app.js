@@ -45,7 +45,17 @@ const ICONS = {
 	copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
 	git: '<circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9M12 12v3"/>',
 	terminal: '<path d="m4 17 6-6-6-6M12 19h8"/>',
+	notion: '<path d="M4 4.5 14.5 3.8c1 0 1.3.1 2 .6l3 2.1c.5.4.6.5.6 1v11.6c0 .9-.3 1.4-1.4 1.5L7.1 21.3c-.9 0-1.3-.1-1.8-.7L3.1 17.7c-.5-.7-.7-1.2-.7-1.8V6c0-.8.3-1.4 1.6-1.5Z"/><path d="M8 8.5v8l1.6-.1v-5.4l5.2 6.2 1.8-.1V8.6L15 8.7v5.5L9.8 8.4Z"/>',
+	github: '<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.1-1.3-.3-2.6-1-3.7 .3-1.2.3-2.4 0-3.5 0 0-1 0-3 1.5-2.6-.5-5.4-.5-8 0C6 2 5 2 5 2c-.3 1.1-.3 2.3 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.4.4-.7.8-.8 1.3S9 16.9 9 17.5V22"/><path d="M9 18c-4.5 2-5-2-7-2"/>',
+	slack: '<rect width="3" height="8" x="13" y="2" rx="1.5"/><path d="M19 8.5V10h1.5A1.5 1.5 0 1 0 19 8.5"/><rect width="3" height="8" x="8" y="14" rx="1.5"/><path d="M5 15.5V14H3.5A1.5 1.5 0 1 0 5 15.5"/><rect width="8" height="3" x="14" y="13" rx="1.5"/><path d="M15.5 19H14v1.5a1.5 1.5 0 1 0 1.5-1.5"/><rect width="8" height="3" x="2" y="8" rx="1.5"/><path d="M8.5 5H10V3.5A1.5 1.5 0 1 0 8.5 5"/>',
+	jira: '<path d="m12 2 5 5-5 5-5-5z"/><path d="m12 12 5 5-5 5-5-5z"/>',
+	chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/>',
+	doc: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/>',
+	rocket: '<path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2 0-2.8a2 2 0 0 0-3-.2Z"/><path d="m12 15-3-3a22 22 0 0 1 2-4c3-4 7-6 11-6 0 4-2 8-6 11a22 22 0 0 1-4 2Z"/><path d="M9 12H4s.5-3 2-4 4 0 4 0M12 15v5s3-.5 4-2 0-4 0-4"/>',
 };
+const LINK_ICON = { notion: "notion", pr: "github", issue: "github", github: "github", slack: "slack", jira: "jira", grafana: "chart", gdoc: "doc", buildkite: "rocket", other: "link" };
+const linkLabel = (l) => l.label || l.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 60);
+const linkHtml = (l) => `<a href="${esc(l.url)}" target="_blank" title="${esc(l.url)}" class="lnk ${esc(l.kind)}">${icon(LINK_ICON[l.kind] ?? "link", "sm")}${esc(linkLabel(l))}</a>`;
 const icon = (name, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24">${ICONS[name] ?? ""}</svg>`;
 const COLS = {
 	backlog: { icon: "inbox", color: "#8b93a7" },
@@ -159,13 +169,14 @@ function cardHtml(t) {
 	const req = t.requester ? `<span class="who" style="--h:${hue(t.requester)}">${avatar(t.requester)}${esc(t.requester)}</span>` : "";
 	const late = t.due && new Date(t.due) < new Date() && t.status !== "done";
 	const due = t.due ? `<span class="due ${late ? "late" : ""}">${icon("calendar", "sm")}${esc(t.due.slice(5))}</span>` : "";
+	const links = (t.links ?? []).slice(0, 3).map((l) => `<span class="lchip ${esc(l.kind)}" title="${esc(l.url)}">${icon(LINK_ICON[l.kind] ?? "link", "sm")}${esc(linkLabel(l)).slice(0, 28)}</span>`).join("");
 	const ac = ageClass(t);
 	const progress = t.subtask_count ? `<div class="progress"><i style="width:${Math.round((100 * t.subtask_done) / t.subtask_count)}%"></i></div>` : "";
 	const fresh = !seenCards.has(t.id);
 	seenCards.add(t.id);
 	return `<div class="card pri-${t.priority} ${t.status === "done" ? "done" : ""} ${fresh ? "" : "settled"}" draggable="true" data-id="${t.id}" style="--pc:${esc(t.project_color || "")}">
 		<div class="top"><div class="t">${esc(t.title)}</div><span class="id">#${t.id}</span></div>
-		<div class="meta">${pri}${proj}${req}${tags}${sub}${stream}${due}<span class="age ${ac}" title="last activity">${icon("clock", "sm")}${ago(t.updated_at)}</span></div>${progress}
+		<div class="meta">${pri}${proj}${req}${tags}${sub}${stream}${links}${due}<span class="age ${ac}" title="last activity">${icon("clock", "sm")}${ago(t.updated_at)}</span></div>${progress}
 	</div>`;
 }
 
@@ -257,7 +268,7 @@ async function openTask(id) {
 			)
 			.join("") || `<li class="dim small">none</li>`;
 	$("#d-links").innerHTML =
-		t.links.map((l) => `<li>${icon("link", "sm")}<span class="tag" style="--h:${hue(l.kind)}">${esc(l.kind)}</span><a href="${esc(l.url)}" target="_blank">${esc(l.label || l.url)}</a><span class="x" data-dellink="${l.id}">✕</span></li>`).join("") ||
+		t.links.map((l) => `<li>${linkHtml(l)}<span class="x" data-dellink="${l.id}">✕</span></li>`).join("") ||
 		`<li class="dim small">none</li>`;
 	$("#d-comments").innerHTML =
 		t.comments
