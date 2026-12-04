@@ -233,6 +233,51 @@ function renderBoard() {
 			openTask(Number(c.dataset.id));
 		});
 	});
+	// click on empty space in a column → inline "add task" input for that status
+	$$(".col:not(.collapsed) .col-body").forEach((body) => {
+		body.addEventListener("click", (e) => {
+			if (e.target.closest(".card, .inline-add")) return;
+			const status = body.closest(".col").dataset.status;
+			let form = $(".inline-add", body);
+			if (!form) {
+				form = document.createElement("form");
+				form.className = "inline-add";
+				form.innerHTML = `<input placeholder="new ${status.replace("_", " ")} task…  #tag @project !high ^who" /><span class="dim small">enter to add · esc to cancel</span>`;
+				$(".empty", body)?.remove();
+				body.appendChild(form);
+				form.addEventListener("submit", async (ev) => {
+					ev.preventDefault();
+					const input = $("input", form);
+					if (!input.value.trim()) return form.remove();
+					const t = await api("POST", "/api/quick", {
+						text: input.value,
+						board: state.board,
+						defaults: { status, ...(state.filters.project ? { project_id: Number(state.filters.project) } : {}) },
+					});
+					toast(`added #${t.id} ${t.title}`);
+					state.tags = await api("GET", "/api/tags");
+					renderFilters();
+					await loadTasks();
+				});
+				$("input", form).addEventListener("keydown", (ev) => {
+					if (ev.key === "Escape") {
+						ev.stopPropagation();
+						form.remove();
+						loadTasks.last = null; // restore the empty placeholder on next render
+						loadTasks();
+					}
+				});
+				$("input", form).addEventListener("blur", () => {
+					if (!$("input", form).value.trim()) {
+						form.remove();
+						loadTasks.last = null;
+						loadTasks();
+					}
+				});
+			}
+			$("input", form).focus();
+		});
+	});
 	$$(".col").forEach((col) => {
 		col.addEventListener("dragover", (e) => {
 			e.preventDefault();

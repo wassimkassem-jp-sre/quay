@@ -67,6 +67,11 @@ header { display: flex; gap: 14px; align-items: center; padding: 10px 16px; bord
 .empty .hint { display: none; color: var(--c); }
 .col.dragover .empty { border-color: var(--c); }
 .col.dragover .empty .hint { display: block; }
+.col-body { cursor: cell; }
+.col-body .card { cursor: grab; }
+.inline-add { display: flex; flex-direction: column; gap: 3px; padding: 2px; }
+.inline-add input { width: 100%; border-color: var(--c); background: var(--panel2); }
+.inline-add .small { padding-left: 4px; }
 .empty { color: var(--faint); font-size: 12px; text-align: center; padding: 18px 8px; border: 1px dashed var(--border); border-radius: 8px; margin: 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 
 /* ---- cards ---- */
