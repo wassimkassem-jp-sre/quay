@@ -64,7 +64,8 @@ export function openDb(path = dbPath()) {
 		);
 		CREATE TABLE IF NOT EXISTS attachments (
 			id INTEGER PRIMARY KEY,
-			task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+			task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE,
+			project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
 			name TEXT NOT NULL,
 			path TEXT NOT NULL,
 			mime TEXT NOT NULL DEFAULT 'application/octet-stream',
@@ -73,14 +74,40 @@ export function openDb(path = dbPath()) {
 		);
 		CREATE TABLE IF NOT EXISTS links (
 			id INTEGER PRIMARY KEY,
-			task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+			task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE,
+			project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
 			kind TEXT NOT NULL DEFAULT 'other',
 			url TEXT NOT NULL,
 			label TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL
 		);
 	`);
+	migrate(db);
 	return db;
+}
+
+/** Schema upgrades for databases created by earlier versions. */
+function migrate(db) {
+	const cols = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+	if (!cols("projects").includes("tags")) db.exec("ALTER TABLE projects ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'");
+	for (const table of ["links", "attachments"]) {
+		if (cols(table).includes("project_id")) continue;
+		// task_id was NOT NULL; rebuild the table so links/files can belong to a project instead.
+		const extra = table === "links" ? "kind TEXT NOT NULL DEFAULT 'other', url TEXT NOT NULL, label TEXT NOT NULL DEFAULT ''" : "name TEXT NOT NULL, path TEXT NOT NULL, mime TEXT NOT NULL DEFAULT 'application/octet-stream', size INTEGER NOT NULL DEFAULT 0";
+		const fields = table === "links" ? "kind, url, label" : "name, path, mime, size";
+		db.exec(`
+			CREATE TABLE ${table}_new (
+				id INTEGER PRIMARY KEY,
+				task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE,
+				project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
+				${extra},
+				created_at TEXT NOT NULL
+			);
+			INSERT INTO ${table}_new (id, task_id, ${fields}, created_at) SELECT id, task_id, ${fields}, created_at FROM ${table};
+			DROP TABLE ${table};
+			ALTER TABLE ${table}_new RENAME TO ${table};
+		`);
+	}
 }
 
 const now = () => new Date().toISOString();
@@ -110,13 +137,24 @@ export function makeStore(db) {
 	const q = (sql) => db.prepare(sql);
 
 	// ---- projects
+	const rowToProject = (row) => (row ? { ...row, tags: JSON.parse(row.tags || "[]") } : undefined);
 	const projects = {
 		list({ archived = false } = {}) {
 			return q(`SELECT p.*, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status != 'done') AS open_tasks
-				FROM projects p ${archived ? "" : "WHERE archived = 0"} ORDER BY name`).all();
+				FROM projects p ${archived ? "" : "WHERE archived = 0"} ORDER BY name`).all().map(rowToProject);
 		},
 		get(id) {
-			return q("SELECT * FROM projects WHERE id = ?").get(id);
+			return rowToProject(q("SELECT * FROM projects WHERE id = ?").get(id));
+		},
+		/** Project with its resources and open tasks. */
+		full(id) {
+			const p = projects.get(id);
+			if (!p) return undefined;
+			p.links = q("SELECT * FROM links WHERE project_id = ? ORDER BY created_at").all(id);
+			p.attachments = q("SELECT id, project_id, name, mime, size, created_at FROM attachments WHERE project_id = ? ORDER BY created_at").all(id);
+			p.tasks = tasks.list({ project: id, parent: "none" });
+			p.done_tasks = q("SELECT COUNT(*) AS n FROM tasks WHERE project_id = ? AND status = 'done'").get(id).n;
+			return p;
 		},
 		byName(name) {
 			return q("SELECT * FROM projects WHERE lower(name) = lower(?)").get(name);
@@ -124,10 +162,11 @@ export function makeStore(db) {
 		create({ name, description = "", color = "#5b8def" }) {
 			if (!name?.trim()) throw new HttpError(400, "name required");
 			if (projects.byName(name)) throw new HttpError(409, `project "${name}" exists`);
-			const r = q("INSERT INTO projects (name, description, color, created_at) VALUES (?, ?, ?, ?)").run(
+			const r = q("INSERT INTO projects (name, description, color, tags, created_at) VALUES (?, ?, ?, ?, ?)").run(
 				name.trim(),
 				description,
 				color,
+				JSON.stringify(normTags(arguments[0].tags)),
 				now(),
 			);
 			return projects.get(r.lastInsertRowid);
@@ -136,17 +175,20 @@ export function makeStore(db) {
 			const p = projects.get(id);
 			if (!p) throw new HttpError(404, "project not found");
 			const next = { ...p, ...patch, archived: patch.archived != null ? Number(!!patch.archived) : p.archived };
-			q("UPDATE projects SET name = ?, description = ?, color = ?, archived = ? WHERE id = ?").run(
-				next.name,
-				next.description,
+			if (!next.name?.trim()) throw new HttpError(400, "name required");
+			q("UPDATE projects SET name = ?, description = ?, color = ?, archived = ?, tags = ? WHERE id = ?").run(
+				next.name.trim(),
+				next.description ?? "",
 				next.color,
 				next.archived,
+				JSON.stringify(patch.tags !== undefined ? normTags(patch.tags) : p.tags),
 				id,
 			);
 			return projects.get(id);
 		},
 		remove(id) {
 			q("DELETE FROM projects WHERE id = ?").run(id);
+			rmSync(join(filesDir(), `p${id}`), { recursive: true, force: true });
 		},
 	};
 
@@ -186,8 +228,8 @@ export function makeStore(db) {
 				args.push(Number(parent));
 			}
 			if (tag) {
-				where.push("EXISTS (SELECT 1 FROM json_each(t.tags) j WHERE j.value = ?)");
-				args.push(String(tag).toLowerCase());
+				where.push("(EXISTS (SELECT 1 FROM json_each(t.tags) j WHERE j.value = ?) OR EXISTS (SELECT 1 FROM json_each(COALESCE(p.tags, '[]')) j WHERE j.value = ?))");
+				args.push(String(tag).toLowerCase(), String(tag).toLowerCase());
 			}
 			if (stream) {
 				where.push("t.stream_name = ?");
@@ -326,8 +368,11 @@ export function makeStore(db) {
 			rmSync(join(filesDir(), String(id)), { recursive: true, force: true });
 		},
 		tags() {
-			return q(`SELECT j.value AS tag, COUNT(*) AS n FROM tasks t, json_each(t.tags) j
-				WHERE t.status != 'done' GROUP BY j.value ORDER BY n DESC, tag`).all();
+			return q(`SELECT tag, SUM(n) AS n FROM (
+					SELECT j.value AS tag, COUNT(*) AS n FROM tasks t, json_each(t.tags) j WHERE t.status != 'done' GROUP BY j.value
+					UNION ALL
+					SELECT j.value AS tag, COUNT(*) AS n FROM projects p, json_each(p.tags) j WHERE p.archived = 0 GROUP BY j.value
+				) GROUP BY tag ORDER BY n DESC, tag`).all();
 		},
 	};
 
@@ -349,15 +394,26 @@ export function makeStore(db) {
 		},
 	};
 
+	/** owner: a task id (number) or { project: id } */
+	const ownerCols = (owner) => {
+		if (owner && typeof owner === "object" && owner.project != null) {
+			if (!q("SELECT 1 FROM projects WHERE id = ?").get(owner.project)) throw new HttpError(404, "project not found");
+			return { task_id: null, project_id: Number(owner.project) };
+		}
+		if (!q("SELECT 1 FROM tasks WHERE id = ?").get(owner)) throw new HttpError(404, "task not found");
+		return { task_id: Number(owner), project_id: null };
+	};
+
 	const links = {
-		add(taskId, { url, kind, label = "" }) {
+		add(owner, { url, kind, label = "" }) {
 			if (!url?.trim()) throw new HttpError(400, "url required");
-			if (!q("SELECT 1 FROM tasks WHERE id = ?").get(taskId)) throw new HttpError(404, "task not found");
+			const o = ownerCols(owner);
 			const described = describeLink(url);
 			kind ??= described.kind;
 			if (!label) label = described.label;
-			const r = q("INSERT INTO links (task_id, kind, url, label, created_at) VALUES (?, ?, ?, ?, ?)").run(
-				taskId,
+			const r = q("INSERT INTO links (task_id, project_id, kind, url, label, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
+				o.task_id,
+				o.project_id,
 				kind,
 				url.trim(),
 				label,
@@ -372,18 +428,19 @@ export function makeStore(db) {
 
 	const attachments = {
 		/** Register a file already written to disk at `path` (absolute). */
-		add(taskId, { name, path, mime, size }) {
-			if (!q("SELECT 1 FROM tasks WHERE id = ?").get(taskId)) throw new HttpError(404, "task not found");
-			const r = q("INSERT INTO attachments (task_id, name, path, mime, size, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
-				taskId,
+		add(owner, { name, path, mime, size }) {
+			const o = ownerCols(owner);
+			const r = q("INSERT INTO attachments (task_id, project_id, name, path, mime, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+				o.task_id,
+				o.project_id,
 				name,
 				path,
 				mime || "application/octet-stream",
 				size,
 				now(),
 			);
-			q("UPDATE tasks SET updated_at = ? WHERE id = ?").run(now(), taskId);
-			return q("SELECT id, task_id, name, mime, size, created_at FROM attachments WHERE id = ?").get(r.lastInsertRowid);
+			if (o.task_id) q("UPDATE tasks SET updated_at = ? WHERE id = ?").run(now(), o.task_id);
+			return q("SELECT id, task_id, project_id, name, mime, size, created_at FROM attachments WHERE id = ?").get(r.lastInsertRowid);
 		},
 		get(id) {
 			return q("SELECT * FROM attachments WHERE id = ?").get(id);
@@ -401,8 +458,9 @@ export function makeStore(db) {
 	};
 
 	/** Fill in labels for links we could not derive from the URL (public pages only). */
-	async function enrichLinks(taskId) {
-		const pending = q("SELECT * FROM links WHERE task_id = ? AND label = ''").all(taskId);
+	async function enrichLinks(owner) {
+		const o = typeof owner === "object" ? { col: "project_id", id: owner.project } : { col: "task_id", id: owner };
+		const pending = q(`SELECT * FROM links WHERE ${o.col} = ? AND label = ''`).all(o.id);
 		for (const l of pending) {
 			const title = await fetchTitle(l.url);
 			if (title) q("UPDATE links SET label = ? WHERE id = ?").run(title, l.id);

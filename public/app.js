@@ -175,7 +175,7 @@ const seenCards = new Set();
 function cardHtml(t) {
 	const tags = t.tags.map((x) => `<span class="tag" style="--h:${hue(x)}">#${esc(x)}</span>`).join("");
 	const pri = t.priority !== "medium" ? `<span class="pri ${t.priority}" title="${t.priority}">${icon("flag", "sm")}${t.priority}</span>` : "";
-	const proj = t.project_name ? `<span class="proj">${esc(t.project_name)}</span>` : "";
+	const proj = t.project_name ? `<span class="proj" data-project="${t.project_id}" title="open project">${esc(t.project_name)}</span>` : "";
 	const sub = t.subtask_count ? `<span class="sub ${t.subtask_done === t.subtask_count ? "all" : ""}">${icon("list", "sm")}${t.subtask_done}/${t.subtask_count}</span>` : "";
 	const stream = t.stream_name ? `<span class="stream ${esc(t.stream_state || "stopped")}" title="stream ${esc(t.stream_name)}: ${esc(t.stream_state || "stopped")}"><span class="dot"></span>${esc(t.stream_name)}</span>` : "";
 	const req = t.requester ? `<span class="who" style="--h:${hue(t.requester)}">${avatar(t.requester)}${esc(t.requester)}</span>` : "";
@@ -227,7 +227,11 @@ function renderBoard() {
 			c.classList.add("dragging");
 		});
 		c.addEventListener("dragend", () => c.classList.remove("dragging"));
-		c.addEventListener("click", () => openTask(Number(c.dataset.id)));
+		c.addEventListener("click", (e) => {
+			const pj = e.target.closest("[data-project]");
+			if (pj) return openProject(Number(pj.dataset.project));
+			openTask(Number(c.dataset.id));
+		});
 	});
 	$$(".col").forEach((col) => {
 		col.addEventListener("dragover", (e) => {
@@ -249,6 +253,7 @@ function renderBoard() {
 // ---- drawer ----------------------------------------------------------------
 let current = null;
 async function openTask(id) {
+	if (currentProject) closeProject();
 	current = await api("GET", `/api/tasks/${id}`);
 	state.open = id;
 	if (location.hash !== `#task-${id}`) history.replaceState(null, "", `#task-${id}`);
@@ -263,6 +268,8 @@ async function openTask(id) {
 	$("#d-priority").innerHTML = state.meta.priorities.map((p) => `<option value="${p}">${p}</option>`).join("");
 	$("#d-priority").value = t.priority;
 	$("#d-project").value = t.project_id ?? "";
+	$("#d-project-open").classList.toggle("hidden", !t.project_id);
+	$("#d-project-open").dataset.project = t.project_id ?? "";
 	$("#d-tags").value = t.tags.join(", ");
 	$("#d-due").value = t.due ?? "";
 	$("#d-requester").value = t.requester ?? "";
@@ -342,13 +349,102 @@ async function openProjects() {
 		all
 			.map(
 				(p) => `<li><span class="swatch" style="background:${esc(p.color)}"></span>
-				<input value="${esc(p.name)}" data-pname="${p.id}" style="flex:1" />
+				<a href="#" data-openproject="${p.id}" style="flex:1">${esc(p.name)}</a>
+				${p.tags.map((x) => `<span class="tag" style="--h:${hue(x)}">#${esc(x)}</span>`).join("")}
 				<span class="dim small">${p.open_tasks} open</span>
 				<button class="ghost small" data-parch="${p.id}">${p.archived ? "unarchive" : "archive"}</button>
 				<span class="x" data-pdel="${p.id}" title="delete (tasks keep existing without a project)">✕</span></li>`,
 			)
 			.join("") || `<li class="dim small">none</li>`;
 	$("#projects-dlg").showModal();
+}
+
+// ---- project panel -----------------------------------------------------------
+let currentProject = null;
+async function openProject(id) {
+	closeDrawer();
+	currentProject = await api("GET", `/api/projects/${id}`);
+	const p = currentProject;
+	$("#pdrawer").classList.remove("hidden");
+	history.replaceState(null, "", `#project-${id}`);
+	$("#p-name").value = p.name;
+	$("#p-color").value = p.color;
+	$("#p-tags").value = p.tags.join(", ");
+	$("#p-archive").innerHTML = p.archived ? `${icon("inbox", "sm")}unarchive` : `${icon("inbox", "sm")}archive`;
+	$("#p-desc-view").innerHTML = md(p.description) || `<span class="dim">no description</span>`;
+	$("#p-desc").value = p.description;
+	$("#p-desc").classList.add("hidden");
+	$("#p-desc-view").classList.remove("hidden");
+	$("#p-desc-edit").textContent = "edit";
+	$("#p-links").innerHTML = p.links.map((l) => `<li>${linkHtml(l)}<span class="x" data-dellink="${l.id}">✕</span></li>`).join("") || `<li class="dim small">no links yet</li>`;
+	$("#p-files").innerHTML = filesHtml(p.attachments);
+	$("#p-task-count").textContent = `${p.tasks.length} open · ${p.done_tasks} done`;
+	$("#p-tasks").innerHTML =
+		p.tasks
+			.map((t) => {
+				const c = COLS[t.status] ?? { icon: "circle", color: "#8b93a7" };
+				return `<li><span style="color:${c.color}">${icon(c.icon, "sm")}</span><a href="#" data-open="${t.id}" class="t">${esc(t.title)}</a><span class="dim small">${t.status.replace("_", " ")}</span>${t.tags.map((x) => `<span class="tag" style="--h:${hue(x)}">#${esc(x)}</span>`).join("")}</li>`;
+			})
+			.join("") || `<li class="dim small">none</li>`;
+}
+function closeProject() {
+	$("#pdrawer").classList.add("hidden");
+	currentProject = null;
+	if (location.hash.startsWith("#project-")) history.replaceState(null, "", location.pathname + location.search);
+}
+async function patchProject(patch) {
+	if (!currentProject) return;
+	await api("PATCH", `/api/projects/${currentProject.id}`, patch);
+	[state.projects, state.tags] = await Promise.all([api("GET", "/api/projects"), api("GET", "/api/tags")]);
+	renderFilters();
+	await Promise.all([loadTasks(), openProject(currentProject.id)]);
+}
+function filesHtml(list) {
+	const fmtSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+	return (
+		list
+			.map((a) =>
+				a.mime.startsWith("image/")
+					? `<figure class="thumb"><a href="/files/${a.id}" target="_blank"><img src="/files/${a.id}" alt="${esc(a.name)}" loading="lazy" /></a><figcaption title="${esc(a.name)}">${esc(a.name)}</figcaption><span class="x" data-delfile="${a.id}" title="delete">✕</span></figure>`
+					: `<div class="filechip"><a href="/files/${a.id}?download" title="${esc(a.name)}">${icon("file", "sm")}${esc(a.name)}</a><span class="dim small">${fmtSize(a.size)}</span><span class="x" data-delfile="${a.id}" title="delete">✕</span></div>`,
+			)
+			.join("") || ""
+	);
+}
+async function uploadTo(base, files, after) {
+	let n = 0;
+	for (const f of files) {
+		const name = f.name || `screenshot-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`;
+		await api("PUT", `${base}/files?name=${encodeURIComponent(name)}`, undefined, f);
+		n++;
+	}
+	toast(`attached ${n} file${n > 1 ? "s" : ""}`);
+	await after();
+}
+function wireDropzone(panel, zone, getBase, after) {
+	let depth = 0;
+	panel.addEventListener("dragenter", (e) => {
+		if (!e.dataTransfer?.types.includes("Files")) return;
+		depth++;
+		zone.classList.remove("hidden");
+	});
+	panel.addEventListener("dragleave", () => {
+		if (--depth <= 0) {
+			depth = 0;
+			zone.classList.add("hidden");
+		}
+	});
+	panel.addEventListener("dragover", (e) => {
+		if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+	});
+	panel.addEventListener("drop", (e) => {
+		if (!e.dataTransfer?.files.length) return;
+		e.preventDefault();
+		depth = 0;
+		zone.classList.add("hidden");
+		const base = getBase();
+		if (base) uploadTo(base, [...e.dataTransfer.files], after);
+	});
 }
 
 // ---- wiring ----------------------------------------------------------------
@@ -391,6 +487,12 @@ function wire() {
 		openProjects();
 	});
 	$("#p-list").addEventListener("click", async (e) => {
+		const op = e.target.closest("[data-openproject]");
+		if (op) {
+			e.preventDefault();
+			$("#projects-dlg").close();
+			return openProject(Number(op.dataset.openproject));
+		}
 		const arch = e.target.closest("[data-parch]");
 		const del = e.target.closest("[data-pdel]");
 		if (arch) {
@@ -404,17 +506,13 @@ function wire() {
 		openProjects();
 		loadTasks();
 	});
-	$("#p-list").addEventListener("change", async (e) => {
-		const inp = e.target.closest("[data-pname]");
-		if (!inp) return;
-		await api("PATCH", `/api/projects/${inp.dataset.pname}`, { name: inp.value });
-		state.projects = await api("GET", "/api/projects");
-		renderFilters();
-		loadTasks();
-	});
 
 	// drawer
 	$("#d-close").addEventListener("click", closeDrawer);
+	$("#d-project-open").addEventListener("click", (e) => {
+		e.preventDefault();
+		if (e.currentTarget.dataset.project) openProject(Number(e.currentTarget.dataset.project));
+	});
 	$("#d-delete").addEventListener("click", async () => {
 		if (!current || !confirm(`Delete #${current.id} "${current.title}"?`)) return;
 		await api("DELETE", `/api/tasks/${current.id}`);
@@ -449,51 +547,24 @@ function wire() {
 		input.value = "";
 		patchCurrent({});
 	});
-	async function uploadFiles(files) {
-		if (!current || !files?.length) return;
-		const id = current.id;
-		let n = 0;
-		for (const f of files) {
-			const name = f.name || `screenshot-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`;
-			await api("PUT", `/api/tasks/${id}/files?name=${encodeURIComponent(name)}`, undefined, f);
-			n++;
-		}
-		toast(`attached ${n} file${n > 1 ? "s" : ""}`);
-		if (current?.id === id) await Promise.all([openTask(id), loadTasks()]);
-	}
+	const refreshTask = async () => {
+		if (current) await Promise.all([openTask(current.id), loadTasks()]);
+	};
 	$("#d-file").addEventListener("change", (e) => {
-		uploadFiles([...e.target.files]);
+		if (current) uploadTo(`/api/tasks/${current.id}`, [...e.target.files], refreshTask);
 		e.target.value = "";
 	});
+	wireDropzone($("#drawer"), $("#d-drop"), () => current && `/api/tasks/${current.id}`, refreshTask);
 	document.addEventListener("paste", (e) => {
-		if (!current) return;
 		const files = [...(e.clipboardData?.files ?? [])];
 		if (!files.length) return;
-		e.preventDefault();
-		uploadFiles(files);
-	});
-	const drawer = $("#drawer");
-	let dragDepth = 0;
-	drawer.addEventListener("dragenter", (e) => {
-		if (!e.dataTransfer?.types.includes("Files")) return;
-		dragDepth++;
-		$("#d-drop").classList.remove("hidden");
-	});
-	drawer.addEventListener("dragleave", () => {
-		if (--dragDepth <= 0) {
-			dragDepth = 0;
-			$("#d-drop").classList.add("hidden");
+		if (currentProject) {
+			e.preventDefault();
+			uploadTo(`/api/projects/${currentProject.id}`, files, () => openProject(currentProject.id));
+		} else if (current) {
+			e.preventDefault();
+			uploadTo(`/api/tasks/${current.id}`, files, refreshTask);
 		}
-	});
-	drawer.addEventListener("dragover", (e) => {
-		if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
-	});
-	drawer.addEventListener("drop", (e) => {
-		if (!e.dataTransfer?.files.length) return;
-		e.preventDefault();
-		dragDepth = 0;
-		$("#d-drop").classList.add("hidden");
-		uploadFiles([...e.dataTransfer.files]);
 	});
 	$("#d-link-form").addEventListener("submit", async (e) => {
 		e.preventDefault();
@@ -547,12 +618,78 @@ function wire() {
 		closeDrawer();
 	});
 
+	// project panel
+	$("#p-close-drawer").addEventListener("click", closeProject);
+	$("#p-name").addEventListener("change", (e) => patchProject({ name: e.target.value }));
+	$("#p-color").addEventListener("change", (e) => patchProject({ color: e.target.value }));
+	$("#p-tags").addEventListener("change", (e) => patchProject({ tags: e.target.value }));
+	$("#p-archive").addEventListener("click", () => patchProject({ archived: !currentProject.archived }));
+	$("#p-delete").addEventListener("click", async () => {
+		if (!currentProject || !confirm(`Delete project "${currentProject.name}"? Its tasks are kept.`)) return;
+		await api("DELETE", `/api/projects/${currentProject.id}`);
+		closeProject();
+		state.projects = await api("GET", "/api/projects");
+		renderFilters();
+		loadTasks();
+	});
+	$("#p-desc-edit").addEventListener("click", async () => {
+		const ta = $("#p-desc");
+		if (!ta.classList.contains("hidden")) return patchProject({ description: ta.value });
+		ta.classList.remove("hidden");
+		$("#p-desc-view").classList.add("hidden");
+		$("#p-desc-edit").textContent = "save";
+		ta.focus();
+	});
+	$("#p-link-form").addEventListener("submit", async (e) => {
+		e.preventDefault();
+		const input = $("input", e.target);
+		if (!input.value.trim() || !currentProject) return;
+		await api("POST", `/api/projects/${currentProject.id}/links`, { url: input.value });
+		input.value = "";
+		openProject(currentProject.id);
+	});
+	$("#p-task-form").addEventListener("submit", async (e) => {
+		e.preventDefault();
+		const input = $("input", e.target);
+		if (!input.value.trim() || !currentProject) return;
+		await api("POST", "/api/quick", { text: input.value, board: "projects", defaults: { project_id: currentProject.id } });
+		input.value = "";
+		await Promise.all([loadTasks(), openProject(currentProject.id)]);
+	});
+	$("#p-file").addEventListener("change", (e) => {
+		if (currentProject) uploadTo(`/api/projects/${currentProject.id}`, [...e.target.files], () => openProject(currentProject.id));
+		e.target.value = "";
+	});
+	wireDropzone($("#pdrawer"), $("#p-drop"), () => currentProject && `/api/projects/${currentProject.id}`, () => openProject(currentProject.id));
+	$("#pdrawer").addEventListener("click", async (e) => {
+		const open = e.target.closest("[data-open]");
+		const dellink = e.target.closest("[data-dellink]");
+		const delfile = e.target.closest("[data-delfile]");
+		if (open) {
+			e.preventDefault();
+			closeProject();
+			openTask(Number(open.dataset.open));
+		} else if (dellink) {
+			await api("DELETE", `/api/links/${dellink.dataset.dellink}`);
+			openProject(currentProject.id);
+		} else if (delfile) {
+			await api("DELETE", `/api/files/${delfile.dataset.delfile}`);
+			openProject(currentProject.id);
+		}
+	});
+	document.addEventListener("mousedown", (e) => {
+		if (!currentProject || $("#projects-dlg").open) return;
+		if (e.target.closest("#pdrawer, .card, #toast, [data-project]")) return;
+		closeProject();
+	});
+
 	// keyboard
 	document.addEventListener("keydown", (e) => {
 		const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName);
 		if (e.key === "Escape") {
 			if ($("#projects-dlg").open) $("#projects-dlg").close();
 			else if (typing) e.target.blur();
+			else if (currentProject) closeProject();
 			else closeDrawer();
 		} else if (!typing && e.key === "n") {
 			e.preventDefault();
@@ -582,5 +719,7 @@ loadAll()
 	.then(() => {
 		const m = location.hash.match(/^#task-(\d+)$/);
 		if (m) openTask(Number(m[1]));
+		const pm = location.hash.match(/^#project-(\d+)$/);
+		if (pm) openProject(Number(pm[1]));
 	})
 	.catch((e) => toast(e.message, true));

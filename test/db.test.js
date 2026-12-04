@@ -87,3 +87,19 @@ test("attachments: add, list on task, remove deletes file", async () => {
 	assert.equal(fs.existsSync(path), false);
 	assert.equal(s.tasks.get(t.id).attachments.length, 0);
 });
+
+test("projects: tags, resources, tag filter includes project tags", () => {
+	const s = fresh();
+	const p = s.projects.create({ name: "infra", tags: ["Platform", "platform"] });
+	assert.deepEqual(p.tags, ["platform"]);
+	const t = s.tasks.create({ title: "t", project: "infra" });
+	assert.equal(s.tasks.list({ tag: "platform" })[0].id, t.id);
+	assert.ok(s.tasks.tags().some((x) => x.tag === "platform"));
+	s.links.add({ project: p.id }, { url: "https://github.com/a/b" });
+	const full = s.projects.full(p.id);
+	assert.equal(full.links[0].label, "a/b");
+	assert.equal(full.tasks.length, 1);
+	assert.throws(() => s.links.add({ project: 999 }, { url: "https://x.y" }), /project not found/);
+	s.projects.update(p.id, { tags: [] });
+	assert.equal(s.tasks.list({ tag: "platform" }).length, 0);
+});

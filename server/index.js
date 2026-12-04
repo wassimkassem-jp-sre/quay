@@ -29,7 +29,18 @@ route("GET", "/api/meta", () => ({ boards: BOARDS, priorities: PRIORITIES, db: d
 
 route("GET", "/api/projects", (ctx) => store.projects.list({ archived: ctx.query.get("archived") === "1" }));
 route("POST", "/api/projects", (ctx) => store.projects.create(ctx.body));
+route("GET", "/api/projects/:id", (ctx) => {
+	const p = store.projects.full(num(ctx.params.id));
+	if (!p) throw new HttpError(404, "project not found");
+	return p;
+});
 route("PATCH", "/api/projects/:id", (ctx) => store.projects.update(num(ctx.params.id), ctx.body));
+route("POST", "/api/projects/:id/links", async (ctx) => {
+	const link = store.links.add({ project: num(ctx.params.id) }, ctx.body);
+	if (!link.label) await store.enrichLinks({ project: link.project_id });
+	return store.db.prepare("SELECT * FROM links WHERE id = ?").get(link.id);
+});
+route("PUT", "/api/projects/:id/files", (ctx) => upload(ctx, { project: num(ctx.params.id) }, `p${ctx.params.id}`));
 route("DELETE", "/api/projects/:id", (ctx) => (store.projects.remove(num(ctx.params.id)), { ok: true }));
 
 route("GET", "/api/tags", () => store.tasks.tags());
@@ -65,22 +76,21 @@ route("PATCH", "/api/tasks/:id", (ctx) => store.tasks.update(num(ctx.params.id),
 route("DELETE", "/api/tasks/:id", (ctx) => (store.tasks.remove(num(ctx.params.id)), { ok: true }));
 route("POST", "/api/tasks/:id/comments", (ctx) => store.comments.add(num(ctx.params.id), ctx.body));
 // Upload: raw request body is the file; ?name=<filename>, content-type header is the mime.
-route("PUT", "/api/tasks/:id/files", async (ctx) => {
-	const taskId = num(ctx.params.id);
+async function upload(ctx, owner, subdir) {
 	const rawName = (ctx.query.get("name") || "file").replace(/[/\\\0]/g, "_").slice(0, 150);
 	const mime = (ctx.req.headers["content-type"] || "application/octet-stream").split(";")[0];
-	const dir = join(filesDir(), String(taskId));
+	const dir = join(filesDir(), subdir);
 	mkdirSync(dir, { recursive: true });
-	const safeName = `${Date.now().toString(36)}-${rawName}`;
-	const path = join(dir, safeName);
+	const path = join(dir, `${Date.now().toString(36)}-${rawName}`);
 	let size = 0;
 	ctx.req.on("data", (c) => {
 		size += c.length;
 		if (size > MAX_UPLOAD) ctx.req.destroy(new HttpError(413, "file too large"));
 	});
 	await pipeline(ctx.req, createWriteStream(path));
-	return store.attachments.add(taskId, { name: rawName, path, mime, size });
-});
+	return store.attachments.add(owner, { name: rawName, path, mime, size });
+}
+route("PUT", "/api/tasks/:id/files", (ctx) => upload(ctx, num(ctx.params.id), ctx.params.id));
 route("DELETE", "/api/files/:id", (ctx) => (store.attachments.remove(num(ctx.params.id)), { ok: true }));
 route("DELETE", "/api/comments/:id", (ctx) => (store.comments.remove(num(ctx.params.id)), { ok: true }));
 route("POST", "/api/tasks/:id/links", async (ctx) => {

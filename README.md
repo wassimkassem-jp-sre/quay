@@ -20,6 +20,10 @@ npm test
 
 Oncall cards in `new`/`triaged` turn orange after 4h untouched and red after 24h.
 
+**Projects** have a colour, markdown description, **tags** (filtering by a tag also matches every task in a project
+carrying it) and **resources**: links and files, same as tasks. Open a project from the `projects` dialog, by clicking
+a card's project chip, or via `↗` next to a task's project field; `#project-3` deep-links to it.
+
 Tasks have: title, markdown body, status, priority (`low|medium|high|urgent`), project, tags, due date, requester,
 attachments (screenshots and files stored under `~/.local/share/quay/files/<task>/`; paste with ⌘V, drop onto the panel, or the add button), links (labelled from the URL alone — Notion page title from the slug, `owner/repo#123`, Jira key, Grafana dashboard, Slack, Google Docs, Buildkite — else the page `<title>` for public pages), subtasks (`parent_id`), comments, and an
 optional pi stream (`stream_name`, `stream_state`, `session_file`, `worktree`, `branch`). The drawer shows the
@@ -65,7 +69,9 @@ All JSON. `POST` returns 201.
 | Method & path | Notes |
 |---|---|
 | `GET /api/meta` | boards, columns, priorities |
-| `GET /api/projects[?archived=1]` · `POST /api/projects` · `PATCH /api/projects/:id` · `DELETE …` | `{name, description, color, archived}` |
+| `GET /api/projects[?archived=1]` · `POST /api/projects` · `PATCH /api/projects/:id` · `DELETE …` | `{name, description, color, tags, archived}` |
+| `GET /api/projects/:id` | with `links`, `attachments`, open `tasks`, `done_tasks` |
+| `POST /api/projects/:id/links` · `PUT /api/projects/:id/files?name=` | project resources (same shapes as for tasks) |
 | `GET /api/tags` | `[{tag, n}]` over open tasks |
 | `GET /api/tasks?board=&status=&project=&tag=&q=&parent=none|:id&stream=&include_done=1` | list (open by default) |
 | `POST /api/tasks` | any task field; `project` accepts a name; `parent_id` makes a subtask; `links: [{url}]` |

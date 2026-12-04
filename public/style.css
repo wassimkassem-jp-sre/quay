@@ -86,7 +86,8 @@ header { display: flex; gap: 14px; align-items: center; padding: 10px 16px; bord
 .card .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; font-size: 11px; color: var(--dim); align-items: center; }
 .card .meta > span { display: inline-flex; align-items: center; gap: 3px; }
 .tag { --h: 220; background: hsl(var(--h) 50% 50% / .14); color: hsl(var(--h) 80% 78%); border: 1px solid hsl(var(--h) 50% 50% / .25); border-radius: 6px; padding: 0 6px; font-size: 11px; font-weight: 500; }
-.proj { border-radius: 6px; padding: 0 6px; background: color-mix(in srgb, var(--pc) 16%, transparent); color: color-mix(in srgb, var(--pc) 70%, #fff); }
+.proj:hover { text-decoration: underline; }
+.proj { cursor: pointer; border-radius: 6px; padding: 0 6px; background: color-mix(in srgb, var(--pc) 16%, transparent); color: color-mix(in srgb, var(--pc) 70%, #fff); }
 .pri { font-weight: 600; }
 .pri.high { color: var(--warn); } .pri.urgent { color: var(--err); } .pri.low { color: var(--faint); }
 .age { margin-left: auto; color: var(--faint); }
@@ -178,3 +179,4 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--border2
 .btn-like { cursor: pointer; display: inline-flex; gap: 6px; align-items: center; padding: 2px 8px; border-radius: 8px; font-size: 12px; text-transform: none; letter-spacing: 0; }
 .btn-like:hover { background: var(--panel2); color: var(--text); }
 .dropzone { border: 2px dashed var(--accent); border-radius: 10px; padding: 18px; text-align: center; color: var(--accent); background: #6c9cff12; margin-top: 6px; }
+.field label a { color: var(--accent); margin-left: 2px; }

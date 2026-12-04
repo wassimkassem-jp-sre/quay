@@ -40,7 +40,7 @@
 		<div class="field"><label><span data-icon="columns"></span>status</label><select id="d-status"></select></div>
 		<div class="field"><label><span data-icon="flag"></span>priority</label><select id="d-priority"></select></div>
 		<div class="field"><label><span data-icon="kanban"></span>board</label><select id="d-board"><option value="projects">projects</option><option value="oncall">oncall</option></select></div>
-		<div class="field"><label><span data-icon="folder"></span>project</label><select id="d-project"><option value="">no project</option></select></div>
+		<div class="field"><label><span data-icon="folder"></span>project <a href="#" id="d-project-open" class="hidden" title="open project" data-project="">↗</a></label><select id="d-project"><option value="">no project</option></select></div>
 	</div>
 	<div class="row">
 		<div class="field"><label><span data-icon="tag"></span>tags</label><input id="d-tags" placeholder="comma separated" /></div>
@@ -78,6 +78,38 @@
 		<form id="d-comment-form"><textarea rows="2" placeholder="comment… (⌘/ctrl+enter)"></textarea></form>
 	</section>
 	<div class="dim small" id="d-times"></div>
+</aside>
+
+<aside id="pdrawer" class="drawer hidden">
+	<div class="drawer-head">
+		<span class="dim small"><span data-icon="folder"></span> project</span>
+		<span class="spacer"></span>
+		<button id="p-archive" class="ghost small"></button>
+		<button id="p-delete" class="ghost danger small" title="delete project (tasks are kept)"><span data-icon="trash"></span>delete</button>
+		<button id="p-close-drawer" class="ghost small" title="close (esc)"><span data-icon="x"></span></button>
+	</div>
+	<div class="row" style="align-items:center">
+		<input id="p-color" type="color" style="flex:0 0 44px; padding:2px; height:36px" title="colour" />
+		<input id="p-name" class="title-input" />
+	</div>
+	<div class="field"><label><span data-icon="tag"></span>tags</label><input id="p-tags" placeholder="comma separated — tasks in this project inherit them for filtering" /></div>
+	<section>
+		<div class="sec-head"><span><span data-icon="text"></span>description</span><button id="p-desc-edit" class="ghost small">edit</button></div>
+		<div id="p-desc-view" class="md"></div>
+		<textarea id="p-desc" class="hidden" rows="6" placeholder="what this project is about, goals, context…"></textarea>
+	</section>
+	<section>
+		<div class="sec-head"><span><span data-icon="link"></span>resources</span><label class="ghost small btn-like" title="or paste (⌘V) / drop files onto this panel"><span data-icon="upload"></span>add file<input id="p-file" type="file" multiple hidden /></label></div>
+		<ul id="p-links" class="list"></ul>
+		<form id="p-link-form"><input placeholder="paste a url — docs, repos, dashboards, Notion pages… (enter)" /></form>
+		<div id="p-files" class="files" style="margin-top:8px"></div>
+		<div id="p-drop" class="dropzone hidden">drop to attach</div>
+	</section>
+	<section>
+		<div class="sec-head"><span><span data-icon="list"></span>open tasks</span><span id="p-task-count" class="dim"></span></div>
+		<ul id="p-tasks" class="list"></ul>
+		<form id="p-task-form"><input placeholder="add task to this project… (enter)" /></form>
+	</section>
 </aside>
 
 <dialog id="projects-dlg">
