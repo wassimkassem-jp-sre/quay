@@ -1,15 +1,17 @@
 // Quay: a tiny local kanban. `node server/index.js` → http://127.0.0.1:7777
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BOARDS, dbPath, HttpError, makeStore, openDb, parseQuickAdd, PRIORITIES } from "./db.js";
+import { BOARDS, dbPath, filesDir, HttpError, makeStore, openDb, parseQuickAdd, PRIORITIES } from "./db.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC = join(ROOT, "public");
 const PORT = Number(process.env.QUAY_PORT || 7777);
 const HOST = process.env.QUAY_HOST || "127.0.0.1";
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json" };
+const MAX_UPLOAD = 100 * 1024 * 1024;
 
 const store = makeStore(openDb());
 store.relabelLinks();
@@ -62,6 +64,24 @@ route("GET", "/api/tasks/:id", (ctx) => {
 route("PATCH", "/api/tasks/:id", (ctx) => store.tasks.update(num(ctx.params.id), ctx.body, { author: ctx.body.author ?? "me" }));
 route("DELETE", "/api/tasks/:id", (ctx) => (store.tasks.remove(num(ctx.params.id)), { ok: true }));
 route("POST", "/api/tasks/:id/comments", (ctx) => store.comments.add(num(ctx.params.id), ctx.body));
+// Upload: raw request body is the file; ?name=<filename>, content-type header is the mime.
+route("PUT", "/api/tasks/:id/files", async (ctx) => {
+	const taskId = num(ctx.params.id);
+	const rawName = (ctx.query.get("name") || "file").replace(/[/\\\0]/g, "_").slice(0, 150);
+	const mime = (ctx.req.headers["content-type"] || "application/octet-stream").split(";")[0];
+	const dir = join(filesDir(), String(taskId));
+	mkdirSync(dir, { recursive: true });
+	const safeName = `${Date.now().toString(36)}-${rawName}`;
+	const path = join(dir, safeName);
+	let size = 0;
+	ctx.req.on("data", (c) => {
+		size += c.length;
+		if (size > MAX_UPLOAD) ctx.req.destroy(new HttpError(413, "file too large"));
+	});
+	await pipeline(ctx.req, createWriteStream(path));
+	return store.attachments.add(taskId, { name: rawName, path, mime, size });
+});
+route("DELETE", "/api/files/:id", (ctx) => (store.attachments.remove(num(ctx.params.id)), { ok: true }));
 route("DELETE", "/api/comments/:id", (ctx) => (store.comments.remove(num(ctx.params.id)), { ok: true }));
 route("POST", "/api/tasks/:id/links", async (ctx) => {
 	const link = store.links.add(num(ctx.params.id), ctx.body);
@@ -113,10 +133,21 @@ const server = createServer(async (req, res) => {
 		if (req.method === "OPTIONS") {
 			res.writeHead(204, {
 				"access-control-allow-origin": "*",
-				"access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
+				"access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 				"access-control-allow-headers": "content-type",
 			});
 			return res.end();
+		}
+		if (req.method === "GET" && url.pathname.startsWith("/files/")) {
+			const a = store.attachments.get(Number(url.pathname.split("/")[2]));
+			if (!a || !existsSync(a.path)) throw new HttpError(404, "file not found");
+			res.writeHead(200, {
+				"content-type": a.mime,
+				"content-length": statSync(a.path).size,
+				"content-disposition": `${url.searchParams.has("download") ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(a.name)}`,
+				"cache-control": "private, max-age=86400",
+			});
+			return createReadStream(a.path).pipe(res);
 		}
 		if (!url.pathname.startsWith("/api/")) return serveStatic(req, res, url.pathname);
 		for (const r of routes) {
@@ -124,8 +155,8 @@ const server = createServer(async (req, res) => {
 			const m = url.pathname.match(r.re);
 			if (!m) continue;
 			const body = ["POST", "PATCH"].includes(req.method) ? await readBody(req) : {};
-			const result = await r.handler({ params: m.groups ?? {}, query: url.searchParams, body });
-			return sendJson(res, req.method === "POST" ? 201 : 200, result);
+			const result = await r.handler({ params: m.groups ?? {}, query: url.searchParams, body, req });
+			return sendJson(res, req.method === "POST" || req.method === "PUT" ? 201 : 200, result);
 		}
 		throw new HttpError(404, `no route ${req.method} ${url.pathname}`);
 	} catch (error) {

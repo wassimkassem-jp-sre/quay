@@ -7,6 +7,7 @@
 //   quay mv 42 doing
 //   quay comment 42 "looked into it, waiting on infra"
 //   quay link 42 https://github.com/.../pull/1
+//   quay attach 42 ~/Desktop/shot.png [more files...]
 //   quay projects
 //   quay serve                                         start the server (same as npm start)
 
@@ -89,6 +90,26 @@ const main = async () => {
 			await call("POST", `/api/tasks/${pos[0]}/links`, { url: pos[1], label: pos.slice(2).join(" ") });
 			console.log("ok");
 			break;
+		case "attach": {
+			const fs = await import("node:fs");
+			const { basename, extname } = await import("node:path");
+			const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".pdf": "application/pdf", ".txt": "text/plain", ".md": "text/markdown", ".log": "text/plain", ".json": "application/json" };
+			for (const file of pos.slice(1)) {
+				const name = basename(file);
+				const res = await fetch(`${BASE}/api/tasks/${pos[0]}/files?name=${encodeURIComponent(name)}`, {
+					method: "PUT",
+					headers: { "content-type": MIME[extname(name).toLowerCase()] || "application/octet-stream" },
+					body: fs.readFileSync(file),
+				});
+				const data = await res.json();
+				if (!res.ok) {
+					console.error(`quay: ${data.error}`);
+					process.exit(1);
+				}
+				console.log(`attached ${name} (${data.size} bytes) as #${data.id}`);
+			}
+			break;
+		}
 		case "projects":
 			for (const p of await call("GET", "/api/projects")) console.log(`${String(p.id).padEnd(4)} ${p.name}  (${p.open_tasks} open)`);
 			break;
@@ -101,7 +122,7 @@ const main = async () => {
 			break;
 		}
 		default:
-			console.log(`usage: quay add|ls|get|mv|comment|link|projects|serve  (see header of ${process.argv[1]})`);
+			console.log(`usage: quay add|ls|get|mv|comment|link|attach|projects|serve  (see header of ${process.argv[1]})`);
 			process.exit(cmd ? 1 : 0);
 	}
 };

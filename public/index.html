@@ -63,6 +63,11 @@
 		<form id="d-subtask-form"><input placeholder="add subtask… (enter)" /></form>
 	</section>
 	<section>
+		<div class="sec-head"><span><span data-icon="paperclip"></span>attachments</span><label class="ghost small btn-like" title="or paste (⌘V) / drop files anywhere in this panel"><span data-icon="upload"></span>add<input id="d-file" type="file" multiple hidden /></label></div>
+		<div id="d-files" class="files"></div>
+		<div id="d-drop" class="dropzone hidden">drop to attach</div>
+	</section>
+	<section>
 		<div class="sec-head"><span><span data-icon="link"></span>links</span></div>
 		<ul id="d-links" class="list"></ul>
 		<form id="d-link-form"><input placeholder="paste url… (enter)" /></form>

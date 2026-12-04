@@ -52,6 +52,9 @@ const ICONS = {
 	jira: '<path d="m12 2 5 5-5 5-5-5z"/><path d="m12 12 5 5-5 5-5-5z"/>',
 	chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/>',
 	doc: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/>',
+	paperclip: '<path d="m21.4 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+	upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+	file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
 	rocket: '<path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2 0-2.8a2 2 0 0 0-3-.2Z"/><path d="m12 15-3-3a22 22 0 0 1 2-4c3-4 7-6 11-6 0 4-2 8-6 11a22 22 0 0 1-4 2Z"/><path d="M9 12H4s.5-3 2-4 4 0 4 0M12 15v5s3-.5 4-2 0-4 0-4"/>',
 };
 const LINK_ICON = { notion: "notion", pr: "github", issue: "github", github: "github", slack: "slack", jira: "jira", grafana: "chart", gdoc: "doc", buildkite: "rocket", other: "link" };
@@ -73,8 +76,12 @@ const hue = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 
 const avatar = (name) => `<span class="av" style="--h:${hue(name)}">${esc(name.trim()[0]?.toUpperCase() ?? "?")}</span>`;
 
 // ---- api -------------------------------------------------------------------
-async function api(method, path, body) {
-	const res = await fetch(path, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+async function api(method, path, body, file) {
+	const res = await fetch(path, {
+		method,
+		headers: file ? { "content-type": file.type || "application/octet-stream" } : body ? { "content-type": "application/json" } : {},
+		body: file ? file : body ? JSON.stringify(body) : undefined,
+	});
 	const data = await res.json().catch(() => ({}));
 	if (!res.ok) {
 		toast(data.error || res.statusText, true);
@@ -175,13 +182,14 @@ function cardHtml(t) {
 	const late = t.due && new Date(t.due) < new Date() && t.status !== "done";
 	const due = t.due ? `<span class="due ${late ? "late" : ""}">${icon("calendar", "sm")}${esc(t.due.slice(5))}</span>` : "";
 	const links = (t.links ?? []).slice(0, 3).map((l) => `<span class="lchip ${esc(l.kind)}" title="${esc(l.url)}">${icon(LINK_ICON[l.kind] ?? "link", "sm")}${esc(linkLabel(l)).slice(0, 28)}</span>`).join("");
+	const files = t.attachment_count ? `<span class="sub" title="attachments">${icon("paperclip", "sm")}${t.attachment_count}</span>` : "";
 	const ac = ageClass(t);
 	const progress = t.subtask_count ? `<div class="progress"><i style="width:${Math.round((100 * t.subtask_done) / t.subtask_count)}%"></i></div>` : "";
 	const fresh = !seenCards.has(t.id);
 	seenCards.add(t.id);
 	return `<div class="card pri-${t.priority} ${t.status === "done" ? "done" : ""} ${fresh ? "" : "settled"}" draggable="true" data-id="${t.id}" style="--pc:${esc(t.project_color || "")}">
 		<div class="top"><div class="t">${esc(t.title)}</div><span class="id">#${t.id}</span></div>
-		<div class="meta">${pri}${proj}${req}${tags}${sub}${stream}${links}${due}<span class="age ${ac}" title="last activity">${icon("clock", "sm")}${ago(t.updated_at)}</span></div>${progress}
+		<div class="meta">${pri}${proj}${req}${tags}${sub}${files}${stream}${links}${due}<span class="age ${ac}" title="last activity">${icon("clock", "sm")}${ago(t.updated_at)}</span></div>${progress}
 	</div>`;
 }
 
@@ -287,6 +295,15 @@ async function openTask(id) {
 				<a href="#" data-open="${s.id}" class="t">${esc(s.title)}</a><span class="dim small" style="color:${COLS[s.status]?.color}">${icon(COLS[s.status]?.icon ?? "circle", "sm")} ${s.status.replace("_", " ")}</span>${s.stream_name ? `<span class="stream ${esc(s.stream_state || "stopped")}"><span class="dot"></span>${esc(s.stream_name)}</span>` : ""}</li>`,
 			)
 			.join("") || `<li class="dim small">none</li>`;
+	const fmtSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+	$("#d-files").innerHTML =
+		t.attachments
+			.map((a) =>
+				a.mime.startsWith("image/")
+					? `<figure class="thumb"><a href="/files/${a.id}" target="_blank"><img src="/files/${a.id}" alt="${esc(a.name)}" loading="lazy" /></a><figcaption title="${esc(a.name)}">${esc(a.name)}</figcaption><span class="x" data-delfile="${a.id}" title="delete">✕</span></figure>`
+					: `<div class="filechip"><a href="/files/${a.id}?download" title="${esc(a.name)}">${icon("file", "sm")}${esc(a.name)}</a><span class="dim small">${fmtSize(a.size)}</span><span class="x" data-delfile="${a.id}" title="delete">✕</span></div>`,
+			)
+			.join("") || `<div class="dim small" style="padding:0 8px">none — paste a screenshot or drop files here</div>`;
 	$("#d-links").innerHTML =
 		t.links.map((l) => `<li>${linkHtml(l)}<span class="x" data-dellink="${l.id}">✕</span></li>`).join("") ||
 		`<li class="dim small">none</li>`;
@@ -432,6 +449,52 @@ function wire() {
 		input.value = "";
 		patchCurrent({});
 	});
+	async function uploadFiles(files) {
+		if (!current || !files?.length) return;
+		const id = current.id;
+		let n = 0;
+		for (const f of files) {
+			const name = f.name || `screenshot-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`;
+			await api("PUT", `/api/tasks/${id}/files?name=${encodeURIComponent(name)}`, undefined, f);
+			n++;
+		}
+		toast(`attached ${n} file${n > 1 ? "s" : ""}`);
+		if (current?.id === id) await Promise.all([openTask(id), loadTasks()]);
+	}
+	$("#d-file").addEventListener("change", (e) => {
+		uploadFiles([...e.target.files]);
+		e.target.value = "";
+	});
+	document.addEventListener("paste", (e) => {
+		if (!current) return;
+		const files = [...(e.clipboardData?.files ?? [])];
+		if (!files.length) return;
+		e.preventDefault();
+		uploadFiles(files);
+	});
+	const drawer = $("#drawer");
+	let dragDepth = 0;
+	drawer.addEventListener("dragenter", (e) => {
+		if (!e.dataTransfer?.types.includes("Files")) return;
+		dragDepth++;
+		$("#d-drop").classList.remove("hidden");
+	});
+	drawer.addEventListener("dragleave", () => {
+		if (--dragDepth <= 0) {
+			dragDepth = 0;
+			$("#d-drop").classList.add("hidden");
+		}
+	});
+	drawer.addEventListener("dragover", (e) => {
+		if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+	});
+	drawer.addEventListener("drop", (e) => {
+		if (!e.dataTransfer?.files.length) return;
+		e.preventDefault();
+		dragDepth = 0;
+		$("#d-drop").classList.add("hidden");
+		uploadFiles([...e.dataTransfer.files]);
+	});
 	$("#d-link-form").addEventListener("submit", async (e) => {
 		e.preventDefault();
 		const input = $("input", e.target);
@@ -452,6 +515,13 @@ function wire() {
 	$("#drawer").addEventListener("click", async (e) => {
 		const open = e.target.closest("[data-open]");
 		const dellink = e.target.closest("[data-dellink]");
+		const delfile = e.target.closest("[data-delfile]");
+		if (delfile) {
+			await api("DELETE", `/api/files/${delfile.dataset.delfile}`);
+			openTask(current.id);
+			loadTasks();
+			return;
+		}
 		const sub = e.target.closest("[data-sub]");
 		const copy = e.target.closest("[data-copy]");
 		if (open) {

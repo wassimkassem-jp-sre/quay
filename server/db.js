@@ -1,5 +1,5 @@
 // SQLite storage (node:sqlite, no native deps). One file: $QUAY_DB or ~/.local/share/quay/quay.db
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -9,6 +9,10 @@ export const BOARDS = {
 	oncall: ["new", "triaged", "in_progress", "waiting", "done"],
 };
 export const PRIORITIES = ["low", "medium", "high", "urgent"];
+
+export function filesDir() {
+	return process.env.QUAY_FILES || join(dirname(dbPath()), "files");
+}
 
 export function dbPath() {
 	return process.env.QUAY_DB || join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "quay", "quay.db");
@@ -56,6 +60,15 @@ export function openDb(path = dbPath()) {
 			task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
 			author TEXT NOT NULL DEFAULT 'me',
 			body TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS attachments (
+			id INTEGER PRIMARY KEY,
+			task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+			name TEXT NOT NULL,
+			path TEXT NOT NULL,
+			mime TEXT NOT NULL DEFAULT 'application/octet-stream',
+			size INTEGER NOT NULL DEFAULT 0,
 			created_at TEXT NOT NULL
 		);
 		CREATE TABLE IF NOT EXISTS links (
@@ -188,7 +201,8 @@ export function makeStore(db) {
 			const sql = `SELECT t.*, p.name AS project_name, p.color AS project_color,
 				(SELECT COUNT(*) FROM tasks c WHERE c.parent_id = t.id) AS subtask_count,
 				(SELECT COUNT(*) FROM tasks c WHERE c.parent_id = t.id AND c.status = 'done') AS subtask_done,
-				(SELECT json_group_array(json_object('kind', l.kind, 'url', l.url, 'label', l.label)) FROM links l WHERE l.task_id = t.id) AS links
+				(SELECT json_group_array(json_object('kind', l.kind, 'url', l.url, 'label', l.label)) FROM links l WHERE l.task_id = t.id) AS links,
+				(SELECT COUNT(*) FROM attachments a WHERE a.task_id = t.id) AS attachment_count
 				FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
 				${where.length ? `WHERE ${where.join(" AND ")}` : ""}
 				ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, t.updated_at DESC`;
@@ -203,6 +217,7 @@ export function makeStore(db) {
 			t.subtasks = tasks.list({ parent: id, includeDone: true });
 			t.comments = q("SELECT * FROM comments WHERE task_id = ? ORDER BY created_at").all(id);
 			t.links = q("SELECT * FROM links WHERE task_id = ? ORDER BY created_at").all(id);
+			t.attachments = q("SELECT id, task_id, name, mime, size, created_at FROM attachments WHERE task_id = ? ORDER BY created_at").all(id);
 			if (t.parent_id) t.parent = q("SELECT id, title, board, status FROM tasks WHERE id = ?").get(t.parent_id);
 			return t;
 		},
@@ -308,6 +323,7 @@ export function makeStore(db) {
 		},
 		remove(id) {
 			q("DELETE FROM tasks WHERE id = ?").run(id);
+			rmSync(join(filesDir(), String(id)), { recursive: true, force: true });
 		},
 		tags() {
 			return q(`SELECT j.value AS tag, COUNT(*) AS n FROM tasks t, json_each(t.tags) j
@@ -354,6 +370,36 @@ export function makeStore(db) {
 		},
 	};
 
+	const attachments = {
+		/** Register a file already written to disk at `path` (absolute). */
+		add(taskId, { name, path, mime, size }) {
+			if (!q("SELECT 1 FROM tasks WHERE id = ?").get(taskId)) throw new HttpError(404, "task not found");
+			const r = q("INSERT INTO attachments (task_id, name, path, mime, size, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
+				taskId,
+				name,
+				path,
+				mime || "application/octet-stream",
+				size,
+				now(),
+			);
+			q("UPDATE tasks SET updated_at = ? WHERE id = ?").run(now(), taskId);
+			return q("SELECT id, task_id, name, mime, size, created_at FROM attachments WHERE id = ?").get(r.lastInsertRowid);
+		},
+		get(id) {
+			return q("SELECT * FROM attachments WHERE id = ?").get(id);
+		},
+		remove(id) {
+			const a = attachments.get(id);
+			if (!a) return;
+			q("DELETE FROM attachments WHERE id = ?").run(id);
+			try {
+				unlinkSync(a.path);
+			} catch {
+				// already gone
+			}
+		},
+	};
+
 	/** Fill in labels for links we could not derive from the URL (public pages only). */
 	async function enrichLinks(taskId) {
 		const pending = q("SELECT * FROM links WHERE task_id = ? AND label = ''").all(taskId);
@@ -371,7 +417,7 @@ export function makeStore(db) {
 		}
 	}
 
-	return { projects, tasks, comments, links, enrichLinks, relabelLinks, db };
+	return { projects, tasks, comments, links, attachments, enrichLinks, relabelLinks, db };
 }
 
 export function guessKind(url) {

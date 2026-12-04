@@ -71,3 +71,19 @@ test("describeLink handles app.notion.com", async () => {
 	const { describeLink } = await import("../server/db.js");
 	assert.deepEqual(describeLink("https://app.notion.com/p/wayve/SRE-On-Call-Handbook-2b003da5d69a80fcb35df28f6a031dc5?source=copy_link#39603da5"), { kind: "notion", label: "SRE On Call Handbook" });
 });
+
+test("attachments: add, list on task, remove deletes file", async () => {
+	const fs = await import("node:fs");
+	const os = await import("node:os");
+	const { join } = await import("node:path");
+	const s = fresh();
+	const t = s.tasks.create({ title: "with file" });
+	const path = join(fs.mkdtempSync(join(os.tmpdir(), "quay-")), "a.txt");
+	fs.writeFileSync(path, "hi");
+	const a = s.attachments.add(t.id, { name: "a.txt", path, mime: "text/plain", size: 2 });
+	assert.equal(s.tasks.get(t.id).attachments[0].name, "a.txt");
+	assert.equal(s.tasks.list({})[0].attachment_count, 1);
+	s.attachments.remove(a.id);
+	assert.equal(fs.existsSync(path), false);
+	assert.equal(s.tasks.get(t.id).attachments.length, 0);
+});

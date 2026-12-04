@@ -21,7 +21,7 @@ npm test
 Oncall cards in `new`/`triaged` turn orange after 4h untouched and red after 24h.
 
 Tasks have: title, markdown body, status, priority (`low|medium|high|urgent`), project, tags, due date, requester,
-links (labelled from the URL alone — Notion page title from the slug, `owner/repo#123`, Jira key, Grafana dashboard, Slack, Google Docs, Buildkite — else the page `<title>` for public pages), subtasks (`parent_id`), comments, and an
+attachments (screenshots and files stored under `~/.local/share/quay/files/<task>/`; paste with ⌘V, drop onto the panel, or the add button), links (labelled from the URL alone — Notion page title from the slug, `owner/repo#123`, Jira key, Grafana dashboard, Slack, Google Docs, Buildkite — else the page `<title>` for public pages), subtasks (`parent_id`), comments, and an
 optional pi stream (`stream_name`, `stream_state`, `session_file`, `worktree`, `branch`). The drawer shows the
 `pi --resume <id>` command for a task's session.
 
@@ -52,7 +52,7 @@ Keys: `n` quick add · `/` search · `1`/`2` switch board · `esc` close · `⌘
 ```
 quay add "title #tag @project !high" [--board oncall]
 quay ls [--board oncall] [--project X] [--tag t] [--q text] [--done]
-quay get 42 · quay mv 42 doing · quay comment 42 "…" · quay link 42 <url> · quay projects · quay serve
+quay get 42 · quay mv 42 doing · quay comment 42 "…" · quay link 42 <url> · quay attach 42 <file>… · quay projects · quay serve
 ```
 
 `QUAY_URL` points the CLI at another server (e.g. through an SSH tunnel from a VM:
@@ -75,6 +75,8 @@ All JSON. `POST` returns 201.
 | `DELETE /api/tasks/:id` | cascades to subtasks, comments, links |
 | `POST /api/tasks/:id/comments` | `{body, author?}` — agents use `author: "stream:<name>"` |
 | `POST /api/tasks/:id/links` | `{url, kind?, label?}` |
+| `PUT /api/tasks/:id/files?name=<filename>` | raw body is the file, `content-type` is its mime (≤100 MB) |
+| `GET /files/:id[?download]` · `DELETE /api/files/:id` | serve / remove an attachment |
 | `DELETE /api/comments/:id` · `DELETE /api/links/:id` | |
 
 ## Run at login (macOS)
@@ -86,7 +88,7 @@ launchctl load ~/Library/LaunchAgents/com.wassim.quay.plist     # logs in /tmp/q
 
 ## Env
 
-`QUAY_PORT` (7777) · `QUAY_HOST` (127.0.0.1) · `QUAY_DB` (`~/.local/share/quay/quay.db`) · `QUAY_URL` (CLI only)
+`QUAY_PORT` (7777) · `QUAY_HOST` (127.0.0.1) · `QUAY_DB` (`~/.local/share/quay/quay.db`) · `QUAY_FILES` (`<db dir>/files`) · `QUAY_URL` (CLI only)
 
 ## pi integration
 
