@@ -432,6 +432,13 @@ function wire() {
 		}
 	});
 
+	// click outside the drawer closes it (ignore clicks on cards: they open another task)
+	document.addEventListener("mousedown", (e) => {
+		if (!state.open || $("#projects-dlg").open) return;
+		if (e.target.closest("#drawer, .card, #toast")) return;
+		closeDrawer();
+	});
+
 	// keyboard
 	document.addEventListener("keydown", (e) => {
 		const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName);
