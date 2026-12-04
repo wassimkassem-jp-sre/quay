@@ -1,0 +1,17 @@
+{
+	"name": "quay",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Tiny local kanban for personal projects and oncall requests, with a pi-agent hook",
+	"bin": {
+		"quay": "bin/quay"
+	},
+	"scripts": {
+		"start": "node --no-warnings=ExperimentalWarning server/index.js",
+		"test": "node --no-warnings=ExperimentalWarning --test \"test/**/*.test.js\""
+	},
+	"engines": {
+		"node": ">=22.13"
+	}
+}

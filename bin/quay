@@ -1,0 +1,108 @@
+#!/usr/bin/env node
+// quay CLI — thin wrapper over the HTTP API. QUAY_URL overrides the server (default http://127.0.0.1:7777).
+//
+//   quay add "fix flaky test #ci @wayve !high"        quick-add syntax (see README); --board oncall
+//   quay ls [--board oncall] [--project X] [--tag t] [--done] [--q text]
+//   quay get 42
+//   quay mv 42 doing
+//   quay comment 42 "looked into it, waiting on infra"
+//   quay link 42 https://github.com/.../pull/1
+//   quay projects
+//   quay serve                                         start the server (same as npm start)
+
+const BASE = process.env.QUAY_URL || "http://127.0.0.1:7777";
+const [cmd, ...rest] = process.argv.slice(2);
+
+function parseFlags(args) {
+	const flags = {};
+	const pos = [];
+	for (let i = 0; i < args.length; i++) {
+		if (args[i].startsWith("--")) {
+			const key = args[i].slice(2);
+			const next = args[i + 1];
+			if (next === undefined || next.startsWith("--")) flags[key] = true;
+			else {
+				flags[key] = next;
+				i++;
+			}
+		} else pos.push(args[i]);
+	}
+	return { flags, pos };
+}
+
+async function call(method, path, body) {
+	let res;
+	try {
+		res = await fetch(BASE + path, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+	} catch (e) {
+		console.error(`quay: cannot reach ${BASE} (${e.cause?.code || e.message}). Start it with: quay serve`);
+		process.exit(2);
+	}
+	const data = await res.json().catch(() => ({}));
+	if (!res.ok) {
+		console.error(`quay: ${data.error || res.statusText}`);
+		process.exit(1);
+	}
+	return data;
+}
+
+const fmt = (t) =>
+	`#${String(t.id).padEnd(4)} ${t.status.padEnd(11)} ${t.priority === "medium" ? "" : `!${t.priority} `}${t.title}${t.project_name ? `  @${t.project_name}` : ""}${t.tags.length ? "  " + t.tags.map((x) => `#${x}`).join(" ") : ""}${t.stream_name ? `  [${t.stream_name}:${t.stream_state || "stopped"}]` : ""}`;
+
+const { flags, pos } = parseFlags(rest);
+const main = async () => {
+	switch (cmd) {
+		case "add": {
+			const t = await call("POST", "/api/quick", { text: pos.join(" "), board: flags.board, defaults: flags.body ? { body: flags.body } : {} });
+			console.log(fmt(t));
+			break;
+		}
+		case "ls": {
+			const qs = new URLSearchParams({ parent: "none" });
+			if (flags.board) qs.set("board", flags.board);
+			if (flags.project) qs.set("project", flags.project);
+			if (flags.tag) qs.set("tag", flags.tag);
+			if (flags.q) qs.set("q", flags.q);
+			if (flags.done) qs.set("include_done", "1");
+			const list = await call("GET", `/api/tasks?${qs}`);
+			if (!list.length) console.log("(no tasks)");
+			for (const t of list) console.log(`${t.board === "oncall" ? "oncall  " : "projects"} ${fmt(t)}`);
+			break;
+		}
+		case "get": {
+			const t = await call("GET", `/api/tasks/${pos[0]}`);
+			console.log(fmt(t));
+			if (t.body) console.log(`\n${t.body}\n`);
+			for (const s of t.subtasks) console.log(`  sub ${fmt(s)}`);
+			for (const l of t.links) console.log(`  link [${l.kind}] ${l.url}`);
+			for (const c of t.comments) console.log(`  ${c.created_at.slice(0, 16)} ${c.author}: ${c.body}`);
+			break;
+		}
+		case "mv":
+			console.log(fmt(await call("PATCH", `/api/tasks/${pos[0]}`, { status: pos[1] })));
+			break;
+		case "comment":
+			await call("POST", `/api/tasks/${pos[0]}/comments`, { body: pos.slice(1).join(" ") });
+			console.log("ok");
+			break;
+		case "link":
+			await call("POST", `/api/tasks/${pos[0]}/links`, { url: pos[1], label: pos.slice(2).join(" ") });
+			console.log("ok");
+			break;
+		case "projects":
+			for (const p of await call("GET", "/api/projects")) console.log(`${String(p.id).padEnd(4)} ${p.name}  (${p.open_tasks} open)`);
+			break;
+		case "serve": {
+			const { spawn } = await import("node:child_process");
+			const { fileURLToPath } = await import("node:url");
+			const { dirname, join } = await import("node:path");
+			const server = join(dirname(fileURLToPath(import.meta.url)), "..", "server", "index.js");
+			spawn(process.execPath, ["--no-warnings=ExperimentalWarning", server], { stdio: "inherit" }).on("exit", (c) => process.exit(c ?? 0));
+			break;
+		}
+		default:
+			console.log(`usage: quay add|ls|get|mv|comment|link|projects|serve  (see header of ${process.argv[1]})`);
+			process.exit(cmd ? 1 : 0);
+	}
+};
+main();

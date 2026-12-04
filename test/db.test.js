@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { makeStore, openDb, parseQuickAdd } from "../server/db.js";
+
+const fresh = () => makeStore(openDb(":memory:"));
+
+test("quick-add parsing", () => {
+	const p = parseQuickAdd("fix flaky lint #ci #bazel @wayve !high ^bob https://wayve.slack.com/archives/C1/p2");
+	assert.equal(p.title, "fix flaky lint");
+	assert.deepEqual(p.tags, ["ci", "bazel"]);
+	assert.equal(p.project, "wayve");
+	assert.equal(p.priority, "high");
+	assert.equal(p.requester, "bob");
+	assert.equal(p.board, "oncall");
+	assert.equal(p.links[0].kind, "slack");
+	assert.equal(parseQuickAdd("https://wayve.slack.com/archives/C1/p2").title, "Slack request");
+});
+
+test("tasks: create, subtasks, status validation, done_at", () => {
+	const s = fresh();
+	const t = s.tasks.create({ title: "parent", project: "proj", tags: "A, b,b" });
+	assert.equal(t.project_name, "proj");
+	assert.deepEqual(t.tags, ["a", "b"]);
+	const sub = s.tasks.create({ title: "child", parent_id: t.id });
+	assert.equal(sub.project_id, t.project_id);
+	assert.equal(s.tasks.get(t.id).subtasks.length, 1);
+	assert.throws(() => s.tasks.update(t.id, { status: "new" }), /unknown status/);
+	const done = s.tasks.update(t.id, { status: "done" });
+	assert.ok(done.done_at);
+	assert.equal(done.comments.at(-1).body, "moved backlog → done");
+	assert.equal(s.tasks.list({ board: "projects" }).length, 1); // child still open; parent hidden
+	assert.equal(s.tasks.list({ board: "projects", includeDone: true, parent: "none" }).length, 1);
+});
+
+test("tasks: filters by tag, project, stream and search", () => {
+	const s = fresh();
+	s.tasks.create({ title: "alpha", tags: ["x"], project: "p1", stream_name: "s1" });
+	s.tasks.create({ title: "beta", tags: ["y"], board: "oncall", requester: "carol" });
+	assert.equal(s.tasks.list({ tag: "x" })[0].title, "alpha");
+	assert.equal(s.tasks.list({ project: "p1" }).length, 1);
+	assert.equal(s.tasks.list({ stream: "s1" }).length, 1);
+	assert.equal(s.tasks.list({ q: "carol" })[0].title, "beta");
+	assert.deepEqual(
+		s.tasks.tags().map((t) => t.tag),
+		["x", "y"],
+	);
+});
+
+test("board change resets invalid status; links guess kind", () => {
+	const s = fresh();
+	const t = s.tasks.create({ title: "t", status: "doing" });
+	const moved = s.tasks.update(t.id, { board: "oncall" });
+	assert.equal(moved.status, "new");
+	const l = s.links.add(t.id, { url: "https://github.com/a/b/pull/1" });
+	assert.equal(l.kind, "pr");
+	s.projects.create({ name: "dup" });
+	assert.throws(() => s.projects.create({ name: "DUP" }), /exists/);
+});
