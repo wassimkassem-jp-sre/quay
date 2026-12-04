@@ -65,10 +65,9 @@ header { display: flex; gap: 14px; align-items: center; padding: 10px 16px; bord
 .col.dragover { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 24px color-mix(in srgb, var(--c) 30%, transparent); }
 .col.dragover .col-body { background: color-mix(in srgb, var(--c) 6%, transparent); border-radius: 8px; }
 .empty .hint { display: none; color: var(--c); }
+.empty .dbl { display: block; }
 .col.dragover .empty { border-color: var(--c); }
 .col.dragover .empty .hint { display: block; }
-.col-body { cursor: cell; }
-.col-body .card { cursor: grab; }
 .inline-add { display: flex; flex-direction: column; gap: 3px; padding: 2px; }
 .inline-add input { width: 100%; border-color: var(--c); background: var(--panel2); }
 .inline-add .small { padding-left: 4px; }
