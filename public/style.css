@@ -64,6 +64,9 @@ header { display: flex; gap: 14px; align-items: center; padding: 10px 16px; bord
 .col-body { padding: 4px 8px 10px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; }
 .col.dragover { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 24px color-mix(in srgb, var(--c) 30%, transparent); }
 .col.dragover .col-body { background: color-mix(in srgb, var(--c) 6%, transparent); border-radius: 8px; }
+.empty .hint { display: none; color: var(--c); }
+.col.dragover .empty { border-color: var(--c); }
+.col.dragover .empty .hint { display: block; }
 .empty { color: var(--faint); font-size: 12px; text-align: center; padding: 18px 8px; border: 1px dashed var(--border); border-radius: 8px; margin: 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 
 /* ---- cards ---- */

@@ -208,7 +208,7 @@ function renderBoard() {
 			const collapse = s === "done" ? `<button class="ghost small" data-toggle-done title="hide done tasks">${icon("x", "sm")}</button>` : "";
 			return `<div class="col" data-status="${s}" style="--c:${c.color}">
 				<div class="col-head"><span class="ic">${icon(c.icon)}</span><span>${s.replace("_", " ")}</span><span class="n">${items.length}</span>${collapse}</div>
-				<div class="col-body">${items.map(cardHtml).join("") || `<div class="empty">${icon(c.icon)}<span>drop here</span></div>`}</div>
+				<div class="col-body">${items.map(cardHtml).join("") || `<div class="empty">${icon(c.icon)}<span>no tasks</span><span class="hint">drag a card here to mark it ${s.replace("_", " ")}</span></div>`}</div>
 			</div>`;
 		})
 		.join("");
