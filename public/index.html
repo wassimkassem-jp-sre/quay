@@ -18,6 +18,7 @@
 		<span data-icon="plus"></span>
 		<input id="quick-input" placeholder="quick add…" />
 	</form>
+	<button id="btn-new" class="primary" title="new task (shift+n)"><span data-icon="plus"></span>new</button>
 	<div class="filters">
 		<select id="f-project" title="project"><option value="">all projects</option></select>
 		<select id="f-tag" title="tag"><option value="">all tags</option></select>
@@ -78,6 +79,34 @@
 		<form id="d-comment-form"><textarea rows="2" placeholder="comment… (⌘/ctrl+enter)"></textarea></form>
 	</section>
 	<div class="dim small" id="d-times"></div>
+</aside>
+
+<aside id="ndrawer" class="drawer hidden">
+	<form id="n-form">
+		<div class="drawer-head">
+			<span class="dim small"><span data-icon="plus"></span> new task</span>
+			<span class="spacer"></span>
+			<button type="button" id="n-close" class="ghost small" title="close (esc)"><span data-icon="x"></span></button>
+		</div>
+		<input id="n-title" class="title-input" name="title" placeholder="what needs doing?" required autocomplete="off" />
+		<div class="row">
+			<div class="field"><label><span data-icon="kanban"></span>board</label><select name="board" id="n-board"><option value="projects">projects</option><option value="oncall">oncall</option></select></div>
+			<div class="field"><label><span data-icon="columns"></span>column</label><select name="status" id="n-status"></select></div>
+			<div class="field"><label><span data-icon="flag"></span>priority</label><select name="priority" id="n-priority"></select></div>
+			<div class="field"><label><span data-icon="folder"></span>project</label><select name="project_id" id="n-project"><option value="">no project</option></select></div>
+		</div>
+		<div class="row">
+			<div class="field"><label><span data-icon="tag"></span>tags</label><input name="tags" placeholder="comma separated" /></div>
+			<div class="field"><label><span data-icon="calendar"></span>due</label><input name="due" type="date" /></div>
+			<div class="field"><label><span data-icon="user"></span>requester</label><input name="requester" placeholder="who asked" /></div>
+		</div>
+		<div class="field"><label><span data-icon="text"></span>description</label><textarea name="body" rows="6" placeholder="markdown…"></textarea></div>
+		<div class="field"><label><span data-icon="link"></span>links</label><textarea name="links" rows="2" placeholder="one url per line (Slack permalink, PR, Notion…)"></textarea></div>
+		<div class="row" style="justify-content:flex-end">
+			<label class="chk" style="flex:0 0 auto; white-space:nowrap"><input type="checkbox" id="n-another" /> add another</label>
+			<button class="primary" style="flex:0 0 auto">create <kbd>⌘↵</kbd></button>
+		</div>
+	</form>
 </aside>
 
 <aside id="pdrawer" class="drawer hidden">

@@ -184,3 +184,5 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--border2
 .btn-like:hover { background: var(--panel2); color: var(--text); }
 .dropzone { border: 2px dashed var(--accent); border-radius: 10px; padding: 18px; text-align: center; color: var(--accent); background: #6c9cff12; margin-top: 6px; }
 .field label a { color: var(--accent); margin-left: 2px; }
+#n-form { display: flex; flex-direction: column; gap: 12px; }
+#n-form kbd { margin-left: 4px; opacity: .7; }

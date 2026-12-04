@@ -299,6 +299,7 @@ function renderBoard() {
 let current = null;
 async function openTask(id) {
 	if (currentProject) closeProject();
+	closeNew();
 	current = await api("GET", `/api/tasks/${id}`);
 	state.open = id;
 	if (location.hash !== `#task-${id}`) history.replaceState(null, "", `#task-${id}`);
@@ -404,10 +405,60 @@ async function openProjects() {
 	$("#projects-dlg").showModal();
 }
 
+// ---- new-task pane -----------------------------------------------------------
+function openNew(preset = {}) {
+	closeDrawer();
+	closeProject();
+	const f = $("#n-form");
+	f.reset();
+	$("#n-board").value = preset.board ?? state.board;
+	$("#n-priority").innerHTML = state.meta.priorities.map((p) => `<option value="${p}" ${p === "medium" ? "selected" : ""}>${p}</option>`).join("");
+	$("#n-project").innerHTML = `<option value="">no project</option>${state.projects.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}`;
+	$("#n-project").value = preset.project_id ?? state.filters.project ?? "";
+	fillNewStatus(preset.status);
+	$("#ndrawer").classList.remove("hidden");
+	$("#n-title").focus();
+}
+function fillNewStatus(status) {
+	const board = $("#n-board").value;
+	$("#n-status").innerHTML = state.meta.boards[board].map((s) => `<option value="${s}">${s.replace("_", " ")}</option>`).join("");
+	if (status && state.meta.boards[board].includes(status)) $("#n-status").value = status;
+}
+function closeNew() {
+	$("#ndrawer").classList.add("hidden");
+}
+async function submitNew() {
+	const fd = new FormData($("#n-form"));
+	const body = Object.fromEntries(fd.entries());
+	if (!body.title.trim()) return;
+	body.project_id = body.project_id ? Number(body.project_id) : null;
+	body.due = body.due || null;
+	body.links = body.links.split("\n").map((u) => u.trim()).filter(Boolean).map((url) => ({ url }));
+	const t = await api("POST", "/api/tasks", body);
+	toast(`added #${t.id} ${t.title}`);
+	state.tags = await api("GET", "/api/tags");
+	renderFilters();
+	if (t.board !== state.board) {
+		state.board = t.board;
+		localStorage.setItem("quay.board", state.board);
+		renderFilters();
+	}
+	await loadTasks();
+	if ($("#n-another").checked) {
+		const keep = { board: body.board, status: body.status, project_id: body.project_id ?? "" };
+		openNew(keep);
+		$("#n-another").checked = true;
+	} else {
+		closeNew();
+		openTask(t.id);
+	}
+}
+
 // ---- project panel -----------------------------------------------------------
 let currentProject = null;
 async function openProject(id) {
 	closeDrawer();
+	closeNew();
 	currentProject = await api("GET", `/api/projects/${id}`);
 	const p = currentProject;
 	$("#pdrawer").classList.remove("hidden");
@@ -663,6 +714,26 @@ function wire() {
 		closeDrawer();
 	});
 
+	// new-task pane
+	$("#btn-new").addEventListener("click", () => openNew());
+	$("#n-close").addEventListener("click", closeNew);
+	$("#n-board").addEventListener("change", () => fillNewStatus());
+	$("#n-form").addEventListener("submit", (e) => {
+		e.preventDefault();
+		submitNew();
+	});
+	$("#n-form").addEventListener("keydown", (e) => {
+		if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+			e.preventDefault();
+			submitNew();
+		}
+	});
+	document.addEventListener("mousedown", (e) => {
+		if ($("#ndrawer").classList.contains("hidden")) return;
+		if (e.target.closest("#ndrawer, #btn-new, #toast")) return;
+		closeNew();
+	});
+
 	// project panel
 	$("#p-close-drawer").addEventListener("click", closeProject);
 	$("#p-name").addEventListener("change", (e) => patchProject({ name: e.target.value }));
@@ -733,9 +804,13 @@ function wire() {
 		const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName);
 		if (e.key === "Escape") {
 			if ($("#projects-dlg").open) $("#projects-dlg").close();
+			else if (!$("#ndrawer").classList.contains("hidden")) closeNew();
 			else if (typing) e.target.blur();
 			else if (currentProject) closeProject();
 			else closeDrawer();
+		} else if (!typing && e.key === "N") {
+			e.preventDefault();
+			openNew();
 		} else if (!typing && e.key === "n") {
 			e.preventDefault();
 			$("#quick-input").focus();
@@ -766,5 +841,9 @@ loadAll()
 		if (m) openTask(Number(m[1]));
 		const pm = location.hash.match(/^#project-(\d+)$/);
 		if (pm) openProject(Number(pm[1]));
+		if (location.hash === "#new") {
+			history.replaceState(null, "", location.pathname + location.search);
+			openNew();
+		}
 	})
 	.catch((e) => toast(e.message, true));

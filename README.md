@@ -49,7 +49,7 @@ Slack flow without an app: in Slack, `⋯ → Copy link` on the message, then pa
 
 The `done` column is collapsed to a strip (still a drop target, shows the count); click it to expand, `✕` in its header to collapse.
 
-Double-click empty space in a column to add a task there. Keys: `n` quick add · `/` search · `1`/`2` switch board · `esc` close · `⌘/ctrl+enter` post comment · drag cards between columns.
+`+ new` (or `shift+n`) opens a full new-task pane; double-click empty space in a column to add a task there. Keys: `n` quick add · `/` search · `1`/`2` switch board · `esc` close · `⌘/ctrl+enter` post comment · drag cards between columns.
 
 ## CLI
 
