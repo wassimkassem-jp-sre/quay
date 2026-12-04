@@ -121,8 +121,13 @@ async function loadTasks() {
 	if (f.tag) qs.set("tag", f.tag);
 	if (f.q) qs.set("q", f.q);
 	if (f.done) qs.set("include_done", "1");
-	state.tasks = await api("GET", `/api/tasks?${qs}`);
-	renderBoard();
+	const tasks = await api("GET", `/api/tasks?${qs}`);
+	const fingerprint = JSON.stringify(tasks.map((t) => [t.id, t.status, t.updated_at, t.subtask_done, t.stream_state]));
+	const changed = fingerprint !== loadTasks.last || state.board !== loadTasks.lastBoard;
+	loadTasks.last = fingerprint;
+	loadTasks.lastBoard = state.board;
+	state.tasks = tasks;
+	if (changed) renderBoard();
 	const other = state.board === "projects" ? "oncall" : "projects";
 	$(`#n-${state.board}`).textContent = state.tasks.filter((t) => t.status !== "done").length;
 	api("GET", `/api/tasks?board=${other}&parent=none`).then((list) => ($(`#n-${other}`).textContent = list.length));
@@ -144,6 +149,7 @@ function renderFilters() {
 			: "add task…  title #tag @project !high    n";
 }
 
+const seenCards = new Set();
 function cardHtml(t) {
 	const tags = t.tags.map((x) => `<span class="tag" style="--h:${hue(x)}">#${esc(x)}</span>`).join("");
 	const pri = t.priority !== "medium" ? `<span class="pri ${t.priority}" title="${t.priority}">${icon("flag", "sm")}${t.priority}</span>` : "";
@@ -155,7 +161,9 @@ function cardHtml(t) {
 	const due = t.due ? `<span class="due ${late ? "late" : ""}">${icon("calendar", "sm")}${esc(t.due.slice(5))}</span>` : "";
 	const ac = ageClass(t);
 	const progress = t.subtask_count ? `<div class="progress"><i style="width:${Math.round((100 * t.subtask_done) / t.subtask_count)}%"></i></div>` : "";
-	return `<div class="card pri-${t.priority} ${t.status === "done" ? "done" : ""}" draggable="true" data-id="${t.id}" style="--pc:${esc(t.project_color || "")}">
+	const fresh = !seenCards.has(t.id);
+	seenCards.add(t.id);
+	return `<div class="card pri-${t.priority} ${t.status === "done" ? "done" : ""} ${fresh ? "" : "settled"}" draggable="true" data-id="${t.id}" style="--pc:${esc(t.project_color || "")}">
 		<div class="top"><div class="t">${esc(t.title)}</div><span class="id">#${t.id}</span></div>
 		<div class="meta">${pri}${proj}${req}${tags}${sub}${stream}${due}<span class="age ${ac}" title="last activity">${icon("clock", "sm")}${ago(t.updated_at)}</span></div>${progress}
 	</div>`;
